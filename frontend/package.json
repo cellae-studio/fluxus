@@ -11,10 +11,13 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "prepare": "svelte-kit sync || echo ''",
+    "prepare": "node ../scripts/sync-branding.mjs && svelte-kit sync",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "build:dev": "vite build --minify false --mode development"
+    "build:dev": "vite build --minify false --mode development",
+    "predev": "node ../scripts/sync-branding.mjs",
+    "prebuild": "node ../scripts/sync-branding.mjs",
+    "prebuild:dev": "node ../scripts/sync-branding.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",

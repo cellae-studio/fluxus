@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import logo from '#lib/assets/fluxus.svg';
   import {Events, WML} from "@wailsio/runtime";
   import {GreetService} from "#lib/services/backend.js";
 
@@ -65,6 +66,7 @@
 </script>
 
 <main class="app-container">
+  <img src={logo} alt="Fluxus" class="mb-6 h-20 w-20 rounded-2xl" />
   <h1 class="title"><span class="title-accent">Wails +</span> <span class="title-name" bind:this={titleNameEl}><span class="title-name-text">Svelte</span></span></h1>
   <p class="subtitle text-balance">Build beautiful cross-platform apps with Go and SvelteKit.</p>
 

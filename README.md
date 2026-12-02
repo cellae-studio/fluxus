@@ -165,3 +165,19 @@ Etiket push'u tüm hedefleri başarıyla derledikten sonra dört arşivi ve
 `SHA256SUMS` dosyasını bir taslak release'e yükler, ardından release'i yayımlar.
 İmzalama sırrı gerekmez; release işi yalnızca GitHub'ın `GITHUB_TOKEN` yetkisini
 kullanır. Yayımlanmış release yeniden çalıştırıldığında değiştirilmez.
+
+## Logo ve uygulama ikonları
+
+Logo kaynakları `build/fluxus.png` ve `build/fluxus.svg` dosyalarıdır.
+PNG masaüstü uygulama ikonlarını, SVG arayüz logosunu ve favicon'u sağlar.
+Frontend geliştirme/derleme komutları kaynakları otomatik eşitler.
+
+```sh
+node scripts/sync-branding.mjs
+wails3 task common:generate:icons
+```
+
+`build/appicon.png`, `build/ios/icon.png` ve
+`frontend/src/lib/assets/fluxus.svg` eşitlenen kopyalardır. Logo güncellemelerini
+`build/fluxus.*` kaynaklarında yapın. macOS `.icns` ve Windows `.ico` dosyaları
+Wails tarafından üretilir.

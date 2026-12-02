@@ -5,11 +5,11 @@ version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "studioek" # The name of the company
+  companyName: "cellae" # The name of the company
   productName: "fluxus" # The name of the application
   productIdentifier: "com.emrekayik.fluxus" # The unique product identifier
-  description: "fluxus — Wails, Svelte and TypeScript" # The application description
-  copyright: "© 2026, studioek" # Copyright text
+  description: "fluxus — Effective RSS Reader" # The application description
+  copyright: "© 2026, cellae" # Copyright text
   comments: "Some Product Comments" # Comments
   version: "0.1.0" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
