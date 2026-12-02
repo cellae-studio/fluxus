@@ -14,9 +14,10 @@ import (
 )
 
 type Feed struct {
-	ID    int64  `json:"id"`
-	URL   string `json:"url"`
-	Title string `json:"title"`
+	Category string `json:"category"`
+	ID       int64  `json:"id"`
+	URL      string `json:"url"`
+	Title    string `json:"title"`
 }
 type Article struct {
 	ID        int64  `json:"id"`
@@ -48,6 +49,7 @@ type feedItem struct {
 	ID          string `xml:"id"`
 	Description string `xml:"description"`
 	Summary     string `xml:"summary"`
+	Content     string `xml:"content"`
 	Published   string `xml:"published"`
 	Updated     string `xml:"updated"`
 	Date        string `xml:"pubDate"`
@@ -60,14 +62,17 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
  id INTEGER PRIMARY KEY, feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
  identity TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, summary TEXT NOT NULL,
  published TEXT NOT NULL, UNIQUE(feed_id, identity));`)
-	return err
+	if err != nil {
+		return err
+	}
+	return migrateCategories(ctx, db)
 }
 
 func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id, url, title FROM feeds ORDER BY title, id")
+	rows, err := s.db.Query("SELECT id, url, title, category FROM feeds ORDER BY title, id")
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +80,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	feeds := []Feed{}
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.URL, &f.Title); err != nil {
+		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category); err != nil {
 			return nil, err
 		}
 		feeds = append(feeds, f)
@@ -104,11 +109,16 @@ func (s *DatabaseService) ListArticles(feedID int64) ([]Article, error) {
 }
 
 // AddFeed also refreshes an existing subscription. Network work completes before a transaction starts.
-func (s *DatabaseService) AddFeed(address string) (Feed, error) {
+func (s *DatabaseService) AddFeed(address string) (Feed, error) { return s.addFeed(address, nil) }
+
+func (s *DatabaseService) addFeed(address string, category *string) (Feed, error) {
 	if s.db == nil {
 		return Feed{}, errors.New("database is not initialized")
 	}
-	address = strings.TrimSpace(address)
+	address, err := resolveFeedAddress(address)
+	if err != nil {
+		return Feed{}, err
+	}
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return Feed{}, errors.New("geçerli bir HTTP veya HTTPS besleme adresi girin")
@@ -162,8 +172,14 @@ func (s *DatabaseService) AddFeed(address string) (Feed, error) {
 		return Feed{}, err
 	}
 	f := Feed{URL: address, Title: title}
-	if err = tx.QueryRowContext(ctx, "SELECT id FROM feeds WHERE url=?", address).Scan(&f.ID); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT id, category FROM feeds WHERE url=?", address).Scan(&f.ID, &f.Category); err != nil {
 		return Feed{}, err
+	}
+	if category != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE feeds SET category=? WHERE id=?", *category, f.ID); err != nil {
+			return Feed{}, err
+		}
+		f.Category = *category
 	}
 	for _, item := range items {
 		link := ""
@@ -178,7 +194,7 @@ func (s *DatabaseService) AddFeed(address string) (Feed, error) {
 		if identity == "" {
 			continue
 		}
-		summary := first(item.Description, item.Summary)
+		summary := first(item.Description, item.Summary, item.Content)
 		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published) VALUES(?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published`, f.ID, identity, first(item.Title, "Başlıksız"), link, summary, first(item.Date, item.Published, item.Updated))
 		if err != nil {
 			return Feed{}, err
@@ -207,4 +223,35 @@ func safeArticleURL(base *url.URL, raw string) string {
 		return ""
 	}
 	return u.String()
+}
+
+type FeedCount struct {
+	FeedID int64 `json:"feedId"`
+	Count  int64 `json:"count"`
+}
+type ReaderStats struct {
+	TotalArticles int64       `json:"totalArticles"`
+	FeedCounts    []FeedCount `json:"feedCounts"`
+}
+
+// ReaderStats counts the full library, independently of the article list limit.
+func (s *DatabaseService) Stats() (ReaderStats, error) {
+	stats := ReaderStats{FeedCounts: []FeedCount{}}
+	if s.db == nil {
+		return stats, errors.New("database is not initialized")
+	}
+	rows, err := s.db.Query("SELECT feed_id, COUNT(*) FROM articles GROUP BY feed_id")
+	if err != nil {
+		return stats, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var count FeedCount
+		if err := rows.Scan(&count.FeedID, &count.Count); err != nil {
+			return stats, err
+		}
+		stats.TotalArticles += count.Count
+		stats.FeedCounts = append(stats.FeedCounts, count)
+	}
+	return stats, rows.Err()
 }

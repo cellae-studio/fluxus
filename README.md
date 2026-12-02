@@ -196,3 +196,23 @@ Standart düzenleme, pencere, yakınlaştırma ve tam ekran işlemleri yerel Wai
 | Haber listesine dön | Alt+← | Alt+← |
 
 Haber ve kaynak satırlarında ayrıca sağ tık menüleri bulunur.
+
+### Hazır kaynaklar ve GitHub
+
+**Kaynak ekle → Hazır kaynaklar** bölümünden Hacker News, Go Blog, GitHub Blog
+ve Wails/Svelte/Vite yayınlarını ekleyebilirsiniz. Kaynaklar seçildiğinde indirilir;
+uygulama açılışında kendiliğinden abonelik oluşturulmaz.
+
+**Adres / GitHub** alanı RSS/Atom URL'lerinin yanında `wailsapp/wails` veya
+`https://github.com/wailsapp/wails` gibi herkese açık depo adreslerini kabul eder.
+Go servisi bunları `https://github.com/wailsapp/wails/releases.atom` adresine çevirir.
+Doğrudan commits/tags Atom adresleri de eklenebilir. GitHub hesabı bağlama ve özel
+depo erişimi bu sürümde bulunmaz. Güncellemeler Yenile komutuyla alınır.
+
+### Kaynak kategorileri
+
+Kaynak eklerken kategori adı yazabilir veya mevcut kategorilerden seçebilirsiniz.
+**Kaynakları kategorize et** düğmesi kayıtlı bir kaynağın kategorisini değiştirir;
+boş kategori kaynağı **Kategorisiz** grubuna taşır. Kategori filtresi okuma masası
+ve kütüphanedeki haberleri süzer. Mevcut veritabanlarına kategori alanı açılışta
+eklenir; kaynak yenilemek kategori atamasını değiştirmez.

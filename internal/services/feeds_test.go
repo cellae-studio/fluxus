@@ -14,6 +14,7 @@ import (
 func TestFeedImport(t *testing.T) {
 	for _, format := range []struct{ name, body string }{
 		{"RSS", `<rss version="2.0"><channel><title>Example</title><item><guid>one</guid><title>News</title><link>/news</link><description>Hello</description></item></channel></rss>`},
+		{"AtomContent", `<feed xmlns="http://www.w3.org/2005/Atom"><title>Releases</title><entry><id>v1</id><title>v1.0</title><link href="/news"/><content type="html">Hello</content></entry></feed>`},
 		{"Atom", `<feed xmlns="http://www.w3.org/2005/Atom"><title>Example</title><entry><id>one</id><title>News</title><link href="/news"/><summary>Hello</summary></entry></feed>`},
 	} {
 		t.Run(format.name, func(t *testing.T) {
@@ -39,6 +40,10 @@ func TestFeedImport(t *testing.T) {
 			articles, err := s.ListArticles(feeds[0].ID)
 			if err != nil || len(articles) != 1 {
 				t.Fatalf("articles: %v %v", articles, err)
+			}
+			stats, err := s.Stats()
+			if err != nil || stats.TotalArticles != 1 || len(stats.FeedCounts) != 1 || stats.FeedCounts[0].Count != 1 {
+				t.Fatalf("stats: %+v %v", stats, err)
 			}
 			if articles[0].URL != "https://example.com/news" || articles[0].Summary != "Hello" {
 				t.Fatalf("article: %+v", articles[0])

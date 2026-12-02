@@ -1,33 +1,71 @@
 <script lang="ts">
  import { onMount } from 'svelte';
+ import { enter } from '#lib/motion/enter.js';
+ import { suggestedSources } from '#lib/data/sources.js';
+ import Dashboard from '#lib/components/Dashboard.svelte';
+ import ThemeSelect from '#lib/components/ThemeSelect.svelte';
+ import SplashScreen from '#lib/components/SplashScreen.svelte';
+ let startupReady = $state(false);
+ let splashFinished = $state(false);
  import { Events, Browser, Clipboard } from '@wailsio/runtime';
  import { DatabaseService } from '#lib/services/backend.js';
- import type { Feed, Article } from '#lib/services/backend.js';
+ import type { Feed, Article, ReaderStats } from '#lib/services/backend.js';
  import logo from '#lib/assets/fluxus.svg';
+ let categoryFilter: string | null = $state(null);
+ let newCategory = $state('');
+ let categoryDialog: HTMLDialogElement | undefined = $state();
+ let editingFeed = $state(0);
+ let editingCategory = $state('');
+ let savingCategory = $state(false);
+ let categoryError = $state('');
+ async function filterCategory() { selected=0; error=''; try { await load(0); } catch(e) { error=String(e); } }
+ function editCategories() { categoryError=''; editingFeed=feeds[0]?.id ?? 0; editingCategory=feeds[0]?.category ?? ''; categoryDialog?.showModal(); }
+ async function saveCategory() {
+  savingCategory=true; categoryError='';
+  try {
+   await DatabaseService.SetFeedCategory(editingFeed,editingCategory);
+   feeds=(await DatabaseService.ListFeeds()) ?? [];
+   if(categoryFilter && !feeds.some(f => f.category === categoryFilter)) categoryFilter=null;
+   await load(); categoryDialog?.close();
+  } catch(e) { categoryError=String(e); } finally { savingCategory=false; }
+ }
+ let sourceMode: 'suggested' | 'address' = $state('suggested');
+ let addDialog: HTMLDialogElement | undefined = $state();
+ function openAdd() { error = ''; newCategory=categoryFilter ?? ''; addDialog?.showModal(); }
  let feedInput: HTMLInputElement | undefined = $state();
  let feeds: Feed[] = $state([]);
  let articles: Article[] = $state([]);
+ let view: 'dashboard' | 'reader' = $state('dashboard');
+ let latest: Article[] = $state([]);
+ let stats: ReaderStats = $state({ totalArticles: 0, feedCounts: [] });
  let selected = $state(0);
  let address = $state('');
  let busy = $state(false);
  let error = $state('');
  let active: Article | null = $state(null);
+ const categories = $derived([...new Set(feeds.map(f => f.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'tr')));
+ const visibleFeeds = $derived(categoryFilter === null ? feeds : feeds.filter(f => f.category === categoryFilter));
+ const visibleStats = $derived({ totalArticles: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)).reduce((total,c) => total+c.count,0), feedCounts: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)) });
+ let loadSequence = 0;
  async function load(id = selected) {
+  const sequence=++loadSequence;
   selected = id; active = null;
-  articles = (await DatabaseService.ListArticles(id)) ?? [];
+  const [items, all, counts] = await Promise.all([DatabaseService.ListArticles(id), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
+  if(sequence!==loadSequence) return;
+  articles = (id===0 ? all : items) ?? []; latest = all ?? []; stats = counts;
  }
  onMount(() => Events.On('reader:menu', async ({ data }) => {
   const id = Number(data.id);
-  const article = articles.find(item => item.id === id);
+  const article = [...articles, ...latest].find(item => item.id === id);
   const feed = feeds.find(item => item.id === id);
   try {
    switch (data.action) {
-    case 'new-feed': feedInput?.focus(); break;
+    case 'new-feed': openAdd(); break;
     case 'refresh-selected': await refresh(selected ? feeds.filter(f => f.id === selected) : feeds); break;
     case 'refresh-all': await refresh(feeds); break;
     case 'show-all': await choose(0); break;
-    case 'back-to-list': active = null; break;
-    case 'open-article': if (article) active = article; break;
+    case 'back-to-list': view = 'reader'; active = null; break;
+    case 'open-article': if (article) await openArticle(article); break;
     case 'open-url': if (article?.url) await Browser.OpenURL(article.url); break;
     case 'copy-article': if (article?.url) await Clipboard.SetText(article.url); break;
     case 'refresh-feed': if (feed) await add(feed.url); break;
@@ -35,13 +73,29 @@
    }
   } catch (e) { error = String(e); }
  }));
- onMount(() => { DatabaseService.ListFeeds().then(async result => { feeds = result ?? []; await load(); }).catch(e => error = String(e)); });
- async function add(url = address) {
+ onMount(() => {
+  let disposed = false;
+  const timeout = setTimeout(() => {
+   if (!disposed && !startupReady) {
+    error = 'Başlangıç verileri henüz yüklenemedi. Uygulamayı yeniden açmayı deneyin.';
+    startupReady = true;
+   }
+  }, 8000);
+  DatabaseService.ListFeeds().then(async result => {
+   if (disposed) return;
+   feeds = result ?? []; await load();
+  }).catch(e => { if (!disposed) error = String(e); }).finally(() => {
+   clearTimeout(timeout);
+   if (!disposed) startupReady = true;
+  });
+  return () => { disposed = true; clearTimeout(timeout); };
+ });
+ async function add(url = address, categorized = false) {
   if (!url.trim() || busy) return;
   busy = true; error = '';
   try {
-   const feed = await DatabaseService.AddFeed(url);
-   feeds = (await DatabaseService.ListFeeds()) ?? []; address = ''; await load(feed.id);
+   const feed = categorized ? await DatabaseService.AddFeedWithCategory(url,newCategory) : await DatabaseService.AddFeed(url);
+   feeds = (await DatabaseService.ListFeeds()) ?? []; address = ''; categoryFilter=null; view = 'reader'; await load(feed.id); addDialog?.close();
   } catch (e) { error = String(e); } finally { busy = false; }
  }
  async function refresh(sources: Feed[]) {
@@ -58,49 +112,158 @@
    error = failures.join('\n');
   } catch (e) { error = String(e); } finally { busy = false; }
  }
- async function choose(id: number) { error = ''; try { await load(id); } catch (e) { error = String(e); } }
+ async function choose(id: number) { if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
+ async function openArticle(article: Article) {
+  categoryFilter = null; view = 'reader'; error = ''; articles = [];
+  const pending = load(article.feedId);
+  const sequence = loadSequence;
+  try {
+   await pending;
+   if (sequence === loadSequence && view === 'reader') active = article;
+  } catch (e) { if (sequence === loadSequence) error = String(e); }
+ }
 </script>
 
-<main class="min-h-screen bg-stone-50 text-slate-800">
- <header class="flex items-center gap-3 border-b bg-white px-7 pt-12 pb-5">
-  <img src={logo} alt="" class="size-10 rounded-xl" />
-  <div><h1 class="text-xl font-semibold tracking-tight">fluxus</h1><p class="text-xs text-slate-500">Okumaya yer aç.</p></div>
+<SplashScreen ready={startupReady} oncomplete={() => splashFinished = true} />
+<div inert={!splashFinished} aria-busy={!startupReady}>
+<main class="min-h-screen bg-canvas text-ink">
+ <header class="app-header">
+  <button class="brand-link" onclick={() => { view='dashboard'; active=null; }} aria-label="Fluxus ana sayfa"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
+  <nav aria-label="Ana gezinme"><button class:current={view==='dashboard'} onclick={() => { view='dashboard'; active=null; }}>Okuma masası</button><button class:current={view==='reader'} onclick={() => choose(0)}>Kütüphane <span>{stats.totalArticles}</span></button></nav>
+  <div class="header-actions"><button class="new-source" aria-label="Kaynak ekle" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Kaynak ekle</span></button><ThemeSelect /></div>
  </header>
- <div class="grid md:grid-cols-[240px_1fr]">
-  <aside class="border-r bg-white p-5 md:min-h-[calc(100vh-125px)]">
-   <h2 class="mb-4 text-xs font-semibold uppercase tracking-widest text-slate-400">Kaynaklar</h2>
-   <button class="mb-2 w-full rounded-lg px-3 py-2 text-left hover:bg-stone-100" class:bg-stone-100={selected===0} onclick={() => choose(0)}>Tüm haberler</button>
+ <div class="app-body" class:reader-layout={view==='reader'}>
+  {#if view==='reader'}
+  <aside class="reader-sidebar">
+   <button class="overview-link" onclick={() => { view='dashboard'; active=null; }}>← Okuma masası</button>
+   <h2>Kaynaklar</h2>
+   <button class="feed-nav" class:active-feed={selected===0} onclick={() => choose(0)}>Tüm haberler <span>{stats.totalArticles}</span></button>
    {#each feeds as feed (feed.id)}
-    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-stone-100" class:bg-stone-100={selected===feed.id} onclick={() => choose(feed.id)}>{feed.title}</button>
+    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}</span></button>
    {/each}
-   <form class="mt-6 border-t pt-5" onsubmit={(event) => { event.preventDefault(); add(); }}>
-    <label for="feed-url" class="mb-2 block text-sm font-medium">RSS / Atom adresi</label>
-    <input bind:this={feedInput} id="feed-url" type="url" required bind:value={address} placeholder="https://…/feed.xml" class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm" disabled={busy} />
-    <button class="mt-2 w-full rounded-lg bg-[#355f8d] px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={busy}>{busy ? 'İndiriliyor…' : 'Kaynak ekle'}</button>
-   </form>
+   <button class="overview-link" onclick={openAdd}>＋ Kaynak ekle</button>
   </aside>
-  <section class="min-w-0 p-6 md:p-8">
-   {#if error}<p role="alert" class="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>{/if}
+  {/if}
+  <section class="workspace">
+   <div class="category-toolbar">
+    <label for="category-filter">Kategori</label>
+    <select id="category-filter" bind:value={categoryFilter} onchange={filterCategory}>
+     <option value={null}>Tüm kategoriler</option><option value="">Kategorisiz</option>
+     {#each categories as category}<option value={category}>{category}</option>{/each}
+    </select>
+    <button disabled={!feeds.length} onclick={editCategories}>Kaynakları kategorize et</button>
+   </div>
+   {#if error}<p role="alert" class="mb-5 rounded-lg border border-danger-line bg-danger-surface p-3 text-sm text-danger">{error}</p>{/if}
+   {#key active?.id ?? `${view}-${selected}`}
+   <div use:enter={splashFinished}>
+   {#if view==='dashboard'}
+    <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={openArticle} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
+   {:else}
    <div class="mb-6 flex items-center justify-between gap-4">
-    <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? 'Tüm haberler'}</h2>
-    {#if selected}<button class="rounded-lg border bg-white px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
+    <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'Tüm haberler' : categoryFilter || 'Kategorisiz')}</h2>
+    {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
    </div>
    {#if active}
-    <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}`} class="mx-auto max-w-3xl rounded-xl border bg-white p-6">
-     <button class="mb-5 text-sm text-[#355f8d]" onclick={() => active=null}>← Haberlere dön</button>
+    <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}`} class="reading-article">
+     <button class="mb-5 text-sm text-accent" onclick={() => active=null}>← Haberlere dön</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
-     <p class="mb-5 text-xs text-slate-500">{active.published}</p>
-     <p class="whitespace-pre-wrap break-words leading-relaxed text-slate-600">{active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
-     {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-[#355f8d] underline" href={active.url} target="_blank" rel="noopener noreferrer">Kaynağında oku ↗</a>{/if}
+     <p class="mb-5 text-xs text-muted">{active.published}</p>
+     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
+     {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Kaynağında oku ↗</a>{/if}
     </article>
    {:else if articles.length}
     <div class="space-y-3">{#each articles as article (article.id)}
-     <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="block w-full rounded-xl border border-stone-200 bg-white p-5 text-left transition hover:border-slate-400" onclick={() => active=article}>
-      <p class="mb-2 text-xs text-slate-400">{feeds.find(f => f.id===article.feedId)?.title} · {article.published}</p>
+     <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="reader-card block w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-accent" onclick={() => active=article}>
+      <p class="mb-2 text-xs text-muted">{feeds.find(f => f.id===article.feedId)?.title} · {article.published}</p>
       <h3 class="font-semibold leading-snug">{article.title}</h3>
      </button>
     {/each}</div>
-   {:else}<div class="rounded-xl border border-dashed border-stone-300 p-12 text-center"><h3 class="mb-2 font-medium">Henüz haber yok</h3><p class="text-sm text-slate-500">Bir RSS veya Atom adresi ekleyerek okumaya başlayın.</p></div>{/if}
+   {:else}<div class="rounded-xl border border-dashed border-line p-12 text-center"><h3 class="mb-2 font-medium">Henüz haber yok</h3><p class="text-sm text-muted">Haberleri indirmek için bir RSS veya Atom adresi ekleyin.</p></div>{/if}
+   {/if}
+   </div>
+   {/key}
   </section>
  </div>
 </main>
+
+</div>
+
+<dialog bind:this={addDialog} class="add-dialog">
+ <div class="dialog-heading"><h2>Kaynak ekle</h2><button type="button" onclick={() => addDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
+ <p>Hazır bir kaynak seçin veya bir besleme / GitHub depo adresi ekleyin.</p>
+ <label for="new-category">Kategori (isteğe bağlı)</label>
+ <input id="new-category" list="category-names" maxlength="80" bind:value={newCategory} placeholder="Örn. Teknoloji" disabled={busy} />
+ <div class="source-modes" role="group" aria-label="Kaynak ekleme yöntemi">
+  <button aria-pressed={sourceMode==='suggested'} onclick={() => sourceMode='suggested'}>Hazır kaynaklar</button>
+  <button aria-pressed={sourceMode==='address'} onclick={() => sourceMode='address'}>Adres / GitHub</button>
+ </div>
+ {#if sourceMode==='suggested'}
+  <div class="suggestions">
+   {#each suggestedSources as suggestion (suggestion.url)}
+    {@const exists = feeds.some(f => f.url.toLowerCase()===suggestion.url.toLowerCase())}
+    <button class="suggestion" disabled={busy || exists} onclick={() => add(suggestion.url,true)} aria-label={`${suggestion.name}: ${exists ? 'Eklendi' : 'Kaynak ekle'}`}>
+     <span class="suggestion-mark" aria-hidden="true">{suggestion.mark}</span><span class="suggestion-name"><strong>{suggestion.name}</strong><span>{suggestion.description}</span></span><span class="suggestion-action">{exists ? 'Eklendi' : busy ? '…' : '＋'}</span>
+    </button>
+   {/each}
+  </div>
+  {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
+ {:else}
+ <form onsubmit={(event) => { event.preventDefault(); add(address,true); }}>
+  <label for="feed-url">RSS, Atom veya GitHub deposu</label>
+  <input bind:this={feedInput} id="feed-url" type="text" required bind:value={address} placeholder="https://… veya owner/repo" autocomplete="off" spellcheck="false" disabled={busy} />
+  <p class="address-help">GitHub için örneğin <button type="button" onclick={() => address='wailsapp/wails'}>wailsapp/wails</button> yazın. Depo adresi otomatik olarak yayınlar beslemesine dönüştürülür. Herkese açık depolar desteklenir.</p>
+  {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
+  <button class="dialog-submit" disabled={busy}>{busy ? 'İndiriliyor…' : 'Kaynak ekle'}</button>
+ </form>
+ {/if}
+</dialog>
+
+<datalist id="category-names">{#each categories as category}<option value={category}></option>{/each}</datalist>
+<dialog bind:this={categoryDialog} class="add-dialog">
+ <div class="dialog-heading"><h2>Kaynak kategorisi</h2><button type="button" onclick={() => categoryDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
+ <p>Kategori seçin veya yeni bir ad yazın. Boş bırakırsanız kaynak kategorisiz olur.</p>
+ <form onsubmit={(event) => { event.preventDefault(); saveCategory(); }}>
+  <label for="editing-feed">Kaynak</label>
+  <select id="editing-feed" bind:value={editingFeed} disabled={savingCategory} onchange={() => editingCategory=feeds.find(f => f.id===editingFeed)?.category ?? ''}>
+   {#each feeds as feed (feed.id)}<option value={feed.id}>{feed.title}</option>{/each}
+  </select>
+  <label for="editing-category">Kategori</label><input id="editing-category" maxlength="80" list="category-names" bind:value={editingCategory} disabled={savingCategory} />
+  {#if categoryError}<p role="alert" class="text-danger">{categoryError}</p>{/if}
+  <button class="dialog-submit" disabled={savingCategory || !editingFeed}>{savingCategory ? 'Kaydediliyor…' : 'Kaydet'}</button>
+ </form>
+</dialog>
+
+<style>
+ .category-toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:24px; font-size:12px; color:var(--muted); }
+ .category-toolbar select,.add-dialog select { background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 30px 8px 12px; font-size:12px; max-width:100%; }
+ .category-toolbar button { margin-left:auto; color:var(--accent); } .category-toolbar button:disabled { opacity:.4; }
+ .add-dialog select { width:100%; margin-bottom:18px; }
+ .source-modes { margin-top:20px !important; }
+
+ .source-modes { display:flex; gap:4px; padding:4px; border:1px solid var(--line); background:var(--canvas); border-radius:10px; margin:0 0 20px; }
+ .source-modes button { flex:1; padding:8px; font-size:12px; border-radius:7px; color:var(--muted); }
+ .source-modes button[aria-pressed='true'] { background:var(--surface); color:var(--ink); box-shadow:0 1px 4px var(--shadow); }
+ .suggestion { display:flex; align-items:center; width:100%; gap:12px; padding:14px 4px; border-bottom:1px solid var(--line); text-align:left; }
+ .suggestion:last-child { border:0; } .suggestion:hover:not(:disabled) { background:var(--hover); } .suggestion:disabled { opacity:.5; }
+ .suggestion-mark { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--selected); color:var(--accent); font-size:12px; font-weight:600; }
+ .suggestion-name { flex:1; min-width:0; } .suggestion-name strong { display:block; font-size:13px; font-weight:500; } .suggestion-name>span { display:block; font-size:11px; color:var(--muted); margin-top:4px; }
+ .suggestion-action { font-size:12px; color:var(--accent); }
+ .add-dialog { max-height:calc(100dvh - 40px); overflow:auto; }
+ .address-help button { color:var(--accent); text-decoration:underline; }
+
+ .reading-article { max-width:760px; margin:auto; padding:36px; border:1px solid var(--line); border-radius:6px 24px 6px 6px; background:var(--surface); }
+ .reading-article h3 { font-family:Georgia,'Times New Roman',serif; font-size:clamp(28px,3vw,40px); line-height:1.2; font-weight:400; letter-spacing:-.035em; }
+ .reading-article p.whitespace-pre-wrap { font-size:16px; line-height:1.9; color:var(--ink); }
+ @media(max-width:640px) { .reading-article { padding:24px; } }
+
+ .app-header { display:flex; align-items:center; gap:48px; padding:46px 40px 18px; border-bottom:1px solid var(--line); }
+ .brand-link { display:flex; align-items:center; gap:10px; } .brand-link img { border-radius:9px; } .brand-link>span { font-size:25px; letter-spacing:-.065em; font-weight:600; }
+ nav { display:flex; gap:28px; align-self:stretch; align-items:center; } nav button { position:relative; font-size:12px; color:var(--muted); padding:8px 0; } nav button.current { color:var(--ink); } nav button.current::after { content:''; position:absolute; height:2px; bottom:-19px; background:var(--accent); left:0; right:0; } nav button>span { margin-left:6px; padding:2px 5px; background:var(--selected); border-radius:4px; font-size:10px; }
+ .header-actions { margin-left:auto; display:flex; align-items:center; gap:22px; } .new-source { display:flex; align-items:center; gap:7px; font-size:12px; white-space:nowrap; } .new-source>span:first-child { font-size:20px; color:var(--accent); }
+ .app-body { max-width:1440px; margin:auto; } .workspace { min-width:0; padding:36px 40px 60px; } .reader-layout { display:grid; grid-template-columns:220px minmax(0,1fr); }
+ .reader-sidebar { padding:30px 20px; border-right:1px solid var(--line); min-height:calc(100vh - 100px); } .reader-sidebar h2 { font-size:10px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; margin:26px 10px 14px; }
+ .overview-link { padding:10px; font-size:12px; color:var(--accent); } .feed-nav { display:flex; justify-content:space-between; gap:10px; width:100%; padding:10px; border-radius:8px; font-size:12px; text-align:left; } .feed-nav>span:last-child { color:var(--muted); } .feed-nav:hover { background:var(--hover); } .active-feed { background:var(--selected); }
+ .add-dialog { width:min(460px,calc(100vw - 32px)); margin:auto; padding:28px; border:1px solid var(--line); border-radius:18px; background:var(--surface); color:var(--ink); box-shadow:0 24px 80px #0003; } .add-dialog::backdrop { background:#101b2b80; backdrop-filter:blur(6px); } .dialog-heading { display:flex; justify-content:space-between; align-items:center; } .dialog-heading h2 { font-size:20px; letter-spacing:-.03em; font-weight:500; } .dialog-heading button { font-size:24px; color:var(--muted); padding:0 4px; } .add-dialog p { font-size:12px; line-height:1.7; color:var(--muted); margin:12px 0 24px; } .add-dialog label { display:block; font-size:12px; margin-bottom:8px; } .add-dialog input { width:100%; padding:12px; border:1px solid var(--line); background:var(--canvas); color:var(--ink); border-radius:8px; font-size:13px; } .dialog-submit { width:100%; padding:12px; margin-top:20px; background:var(--accent); color:var(--on-accent); border-radius:8px; font-size:13px; font-weight:500; } .dialog-submit:disabled { opacity:.5; } .add-dialog p.text-danger { color:var(--danger); }
+ @media(max-width:900px) { .app-header { gap:28px; padding-left:24px; padding-right:24px; } .header-actions { gap:14px; } .workspace { padding:28px 24px 48px; } .add-label { display:none; } }
+ @media(max-width:640px) { .app-header { flex-wrap:wrap; gap:18px; padding:42px 20px 16px; } nav { order:3; width:100%; gap:24px; } nav button.current::after { bottom:-17px; } .header-actions { gap:10px; } .reader-layout { grid-template-columns:1fr; } .reader-sidebar { min-height:0; border-right:0; border-bottom:1px solid var(--line); } .workspace { padding:24px 20px 40px; } }
+</style>

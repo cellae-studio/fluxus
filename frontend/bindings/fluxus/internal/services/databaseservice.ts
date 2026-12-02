@@ -22,6 +22,10 @@ export function AddFeed(address: string): $CancellablePromise<$models.Feed> {
     return $Call.ByID(3470952204, address);
 }
 
+export function AddFeedWithCategory(address: string, category: string): $CancellablePromise<$models.Feed> {
+    return $Call.ByID(3571743932, address, category);
+}
+
 /**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
@@ -33,6 +37,24 @@ export function ListArticles(feedID: number): $CancellablePromise<$models.Articl
     return $Call.ByID(1483787886, feedID);
 }
 
+/**
+ * ListCategoryArticles filters before applying the result limit.
+ */
+export function ListCategoryArticles(category: string): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(2204842978, category);
+}
+
 export function ListFeeds(): $CancellablePromise<$models.Feed[] | null> {
     return $Call.ByID(3872968786);
+}
+
+export function SetFeedCategory(feedID: number, category: string): $CancellablePromise<void> {
+    return $Call.ByID(3926557199, feedID, category);
+}
+
+/**
+ * ReaderStats counts the full library, independently of the article list limit.
+ */
+export function Stats(): $CancellablePromise<$models.ReaderStats> {
+    return $Call.ByID(8293960);
 }

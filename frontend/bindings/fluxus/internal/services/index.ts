@@ -11,5 +11,7 @@ export {
 export type {
     Article,
     DatabaseInfo,
-    Feed
+    Feed,
+    FeedCount,
+    ReaderStats
 } from "./models.js";

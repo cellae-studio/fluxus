@@ -16,7 +16,18 @@ export interface DatabaseInfo {
 }
 
 export interface Feed {
+    "category": string;
     "id": number;
     "url": string;
     "title": string;
+}
+
+export interface FeedCount {
+    "feedId": number;
+    "count": number;
+}
+
+export interface ReaderStats {
+    "totalArticles": number;
+    "feedCounts": FeedCount[] | null;
 }

@@ -1,3 +1,79 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
+
+/* Fluxus logo: cream #f5ebdb and blue #355f8d. */
+:root {
+ color-scheme: light;
+ --canvas: #f5ebdb;
+ --surface: #fffaf2;
+ --ink: #263f59;
+ --muted: #647487;
+ --line: #d9d1c5;
+ --accent: #355f8d;
+ --on-accent: #fffaf2;
+ --selected: #dfe6e9;
+ --hover: #ece6dc;
+ --danger: #9d3434;
+ --danger-surface: #fce9e2;
+ --danger-line: #e6b9ad;
+ --glow: #fffaf0;
+ --halo: #adc5d538;
+ --orbit: #355f8d28;
+ --shadow: #355f8d30;
+}
+:root[data-theme='dark'] {
+ color-scheme: dark;
+ --canvas: #111c29;
+ --surface: #192838;
+ --ink: #f5ebdb;
+ --muted: #a8b8c8;
+ --line: #33465a;
+ --accent: #9fc4ec;
+ --on-accent: #152c43;
+ --selected: #2c4560;
+ --hover: #23364a;
+ --danger: #ffb5ab;
+ --danger-surface: #3b242b;
+ --danger-line: #71424a;
+ --glow: #243c55;
+ --halo: #355f8d30;
+ --orbit: #9fc4ec30;
+ --shadow: #00000050;
+}
+@theme inline {
+ --color-canvas: var(--canvas);
+ --color-surface: var(--surface);
+ --color-ink: var(--ink);
+ --color-muted: var(--muted);
+ --color-line: var(--line);
+ --color-accent: var(--accent);
+ --color-on-accent: var(--on-accent);
+ --color-selected: var(--selected);
+ --color-hover: var(--hover);
+ --color-danger: var(--danger);
+ --color-danger-surface: var(--danger-surface);
+ --color-danger-line: var(--danger-line);
+}
+@layer base {
+ * { border-color: var(--line); }
+ html, body { background: var(--canvas); color: var(--ink); }
+ body { margin: 0; }
+ ::selection { background: var(--selected); color: var(--ink); }
+ :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+ input::placeholder { color: var(--muted); opacity: .8; }
+}
+
+/* Short transitions keep navigation responsive without shifting the layout. */
+@layer components {
+ button, a, input, select {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, box-shadow 180ms ease;
+ }
+ button:not(:disabled):active { translate: 0 1px; }
+ .reader-card { transition: border-color 160ms ease, box-shadow 180ms ease; }
+ .reader-card:hover { box-shadow: 0 6px 18px -12px var(--shadow); }
+ @media (prefers-reduced-motion: reduce) {
+  button, a, input, select, .reader-card { transition: none; }
+  button:not(:disabled):active { translate: none; }
+ }
+}
