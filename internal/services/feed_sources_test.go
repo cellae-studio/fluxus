@@ -53,3 +53,29 @@ func TestGitHubImportStoresResolvedURL(t *testing.T) {
 		t.Fatalf("duplicate feed: %+v, %v", feeds, err)
 	}
 }
+
+func TestGitHubTrackingOptions(t *testing.T) {
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	http.DefaultTransport = feedTransport{`<feed xmlns="http://www.w3.org/2005/Atom"><title>Repo</title></feed>`}
+	s := &DatabaseService{path: filepath.Join(t.TempDir(), "github-options.db")}
+	if err := s.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	defer s.ServiceShutdown()
+	for _, tc := range []struct{ kind, branch, suffix string }{{"releases", "", "/releases.atom"}, {"tags", "", "/tags.atom"}, {"commits", "main", "/commits/main.atom"}} {
+		feed, err := s.AddGitHubRepository("wailsapp/wails", tc.kind, tc.branch, "Projects")
+		if err != nil || feed.URL != "https://github.com/wailsapp/wails"+tc.suffix || feed.Category != "Projects" {
+			t.Fatalf("tracking %+v %v", feed, err)
+		}
+	}
+	if _, err := s.AddGitHubRepository("https://example.com/a/b", "tags", "", ""); err == nil {
+		t.Fatal("non GitHub accepted")
+	}
+	if _, err := s.AddGitHubRepository("wailsapp/wails", "commits", "../secret", ""); err == nil {
+		t.Fatal("invalid branch accepted")
+	}
+	if _, err := s.AddGitHubRepository("wailsapp/wails", "other", "", ""); err == nil {
+		t.Fatal("invalid kind accepted")
+	}
+}

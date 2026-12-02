@@ -3,6 +3,7 @@
  import { extractArticle } from '#lib/reader/extract.js';
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
+ import SubscriptionTools from '#lib/components/SubscriptionTools.svelte';
  import Dashboard from '#lib/components/Dashboard.svelte';
  import ThemeSelect from '#lib/components/ThemeSelect.svelte';
  import SplashScreen from '#lib/components/SplashScreen.svelte';
@@ -71,15 +72,24 @@
  let savingCategory = $state(false);
  let categoryError = $state('');
  async function filterCategory() { selected=0; error=''; try { await load(0); } catch(e) { error=String(e); } }
- function editCategories() { categoryError=''; editingFeed=feeds[0]?.id ?? 0; editingCategory=feeds[0]?.category ?? ''; categoryDialog?.showModal(); }
+ function editCategories() { categoryError=''; editingFeed=feeds[0]?.id ?? 0; editingCategory=feeds[0]?.category ?? ''; editingTitle=feeds[0]?.title ?? ''; categoryDialog?.showModal(); }
  async function saveCategory() {
   savingCategory=true; categoryError='';
   try {
-   await DatabaseService.SetFeedCategory(editingFeed,editingCategory);
+   await DatabaseService.UpdateFeedDetails(editingFeed,editingTitle,editingCategory);
    feeds=(await DatabaseService.ListFeeds()) ?? [];
    if(categoryFilter && !feeds.some(f => f.category === categoryFilter)) categoryFilter=null;
    await load(); categoryDialog?.close();
   } catch(e) { categoryError=String(e); } finally { savingCategory=false; }
+ }
+ let githubKind = $state('releases');
+ let githubBranch = $state('main');
+ let editingTitle = $state('');
+ async function syncSubscriptions() {
+  feeds=(await DatabaseService.ListFeeds()) ?? [];
+  if(selected && !feeds.some(f=>f.id===selected)) selected=0;
+  if(categoryFilter && !feeds.some(f=>f.category===categoryFilter)) categoryFilter=null;
+  await load();
  }
  let sourceMode: 'suggested' | 'address' = $state('suggested');
  let addDialog: HTMLDialogElement | undefined = $state();
@@ -92,6 +102,7 @@
  let stats: ReaderStats = $state({ totalArticles: 0, feedCounts: [] });
  let selected = $state(0);
  let address = $state('');
+ const githubAddress = $derived((/^(https?:\/\/)?github\.com\//i.test(address.trim()) || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(address.trim())) && !/\.atom(?:[?#]|$)/.test(address.trim()));
  let busy = $state(false);
  let error = $state('');
  let active: Article | null = $state(null);
@@ -147,7 +158,7 @@
   if (!url.trim() || busy) return;
   busy = true; error = '';
   try {
-   const feed = categorized ? await DatabaseService.AddFeedWithCategory(url,newCategory) : await DatabaseService.AddFeed(url);
+   const feed = categorized ? (githubAddress && url===address ? await DatabaseService.AddGitHubRepository(url,githubKind,githubBranch,newCategory) : await DatabaseService.AddFeedWithCategory(url,newCategory)) : await DatabaseService.AddFeed(url);
    feeds = (await DatabaseService.ListFeeds()) ?? []; address = ''; categoryFilter=null; view = 'reader'; await load(feed.id); addDialog?.close();
   } catch (e) { error = String(e); } finally { busy = false; }
  }
@@ -209,7 +220,8 @@
      <option value={null}>Tüm kategoriler</option><option value="">Kategorisiz</option>
      {#each categories as category}<option value={category}>{category}</option>{/each}
     </select>
-    <button disabled={!feeds.length} onclick={editCategories}>Kaynakları kategorize et</button>
+    <button disabled={!feeds.length || busy} onclick={editCategories}>Kaynak düzenle</button>
+    <SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} />
    </div>
    {#if error}<p role="alert" class="mb-5 rounded-lg border border-danger-line bg-danger-surface p-3 text-sm text-danger">{error}</p>{/if}
    {#key active?.id ?? `${view}-${selected}`}
@@ -274,7 +286,8 @@
  <form onsubmit={(event) => { event.preventDefault(); add(address,true); }}>
   <label for="feed-url">RSS, Atom veya GitHub deposu</label>
   <input bind:this={feedInput} id="feed-url" type="text" required bind:value={address} placeholder="https://… veya owner/repo" autocomplete="off" spellcheck="false" disabled={busy} />
-  <p class="address-help">GitHub için örneğin <button type="button" onclick={() => address='wailsapp/wails'}>wailsapp/wails</button> yazın. Depo adresi otomatik olarak yayınlar beslemesine dönüştürülür. Herkese açık depolar desteklenir.</p>
+  {#if githubAddress}<div class="github-options"><label for="github-kind">GitHub takibi</label><select id="github-kind" bind:value={githubKind} disabled={busy}><option value="releases">Sürümler</option><option value="commits">Commitler</option><option value="tags">Etiketler</option></select>{#if githubKind==='commits'}<label for="github-branch">Dal adı</label><input id="github-branch" bind:value={githubBranch} placeholder="main" required disabled={busy} />{/if}</div>{/if}
+  <p class="address-help">GitHub için örneğin <button type="button" onclick={() => address='wailsapp/wails'}>wailsapp/wails</button> yazın. Depo adresinden sürüm, commit veya etiket takibi seçebilirsiniz. Herkese açık depolar desteklenir.</p>
   {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
   <button class="dialog-submit" disabled={busy}>{busy ? 'İndiriliyor…' : 'Kaynak ekle'}</button>
  </form>
@@ -283,13 +296,14 @@
 
 <datalist id="category-names">{#each categories as category}<option value={category}></option>{/each}</datalist>
 <dialog bind:this={categoryDialog} class="add-dialog">
- <div class="dialog-heading"><h2>Kaynak kategorisi</h2><button type="button" onclick={() => categoryDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
+ <div class="dialog-heading"><h2>Kaynak düzenle</h2><button type="button" onclick={() => categoryDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
  <p>Kategori seçin veya yeni bir ad yazın. Boş bırakırsanız kaynak kategorisiz olur.</p>
  <form onsubmit={(event) => { event.preventDefault(); saveCategory(); }}>
   <label for="editing-feed">Kaynak</label>
-  <select id="editing-feed" bind:value={editingFeed} disabled={savingCategory} onchange={() => editingCategory=feeds.find(f => f.id===editingFeed)?.category ?? ''}>
+  <select id="editing-feed" bind:value={editingFeed} disabled={savingCategory} onchange={() => { const feed=feeds.find(f=>f.id===editingFeed); editingCategory=feed?.category ?? ''; editingTitle=feed?.title ?? ''; }}>
    {#each feeds as feed (feed.id)}<option value={feed.id}>{feed.title}</option>{/each}
   </select>
+  <label for="editing-title">Görünen ad</label><input id="editing-title" maxlength="160" bind:value={editingTitle} disabled={savingCategory} placeholder="Boş bırakırsanız beslemenin adı kullanılır" />
   <label for="editing-category">Kategori</label><input id="editing-category" maxlength="80" list="category-names" bind:value={editingCategory} disabled={savingCategory} />
   {#if categoryError}<p role="alert" class="text-danger">{categoryError}</p>{/if}
   <button class="dialog-submit" disabled={savingCategory || !editingFeed}>{savingCategory ? 'Kaydediliyor…' : 'Kaydet'}</button>
@@ -297,6 +311,7 @@
 </dialog>
 
 <style>
+ .github-options { margin:18px 0; } .github-options select { margin-bottom:10px; } #editing-title { margin-bottom:18px; }
  .library-search { display:flex; gap:12px; margin-bottom:24px; } .library-search input { flex:1; min-width:0; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:10px 12px; font-size:13px; } .library-search button { color:var(--accent); font-size:13px; }
  .reader-settings { display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin-bottom:20px; color:var(--muted); font-size:12px; } .reader-settings button { color:var(--accent); } .reader-settings select { margin-left:8px; padding:5px 25px 5px 8px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:6px; font-size:12px; }
 

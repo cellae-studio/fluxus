@@ -4,7 +4,9 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -162,4 +164,24 @@ func (s *DatabaseService) BulkEditFeeds(ids []int64, category string, remove boo
 		}
 	}
 	return tx.Commit()
+}
+
+// ExportOPMLFile uses the native desktop save dialog rather than WebView downloads.
+func (s *DatabaseService) ExportOPMLFile() (bool, error) {
+	content, err := s.ExportOPML()
+	if err != nil {
+		return false, err
+	}
+	app := application.Get()
+	if app == nil {
+		return false, errors.New("masaüstü uygulaması çalışmıyor")
+	}
+	path, err := app.Dialog.SaveFile().SetFilename("fluxus-subscriptions.opml").PromptForSingleSelection()
+	if err != nil || path == "" {
+		return false, err
+	}
+	if err = os.WriteFile(path, []byte(content), 0600); err != nil {
+		return false, err
+	}
+	return true, nil
 }

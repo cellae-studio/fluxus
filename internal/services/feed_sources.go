@@ -46,3 +46,35 @@ func resolveFeedAddress(address string) (string, error) {
 	}
 	return address, nil
 }
+
+// AddGitHubRepository selects the public repository feed without requiring an API token.
+func (s *DatabaseService) AddGitHubRepository(address, kind, branch, category string) (Feed, error) {
+	normalized, err := resolveFeedAddress(address)
+	if err != nil {
+		return Feed{}, err
+	}
+	u, err := url.Parse(normalized)
+	if err != nil || u.Host != "github.com" || u.User != nil {
+		return Feed{}, fmt.Errorf("geçerli bir GitHub depo adresi girin")
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 {
+		return Feed{}, fmt.Errorf("GitHub depo adresi eksik")
+	}
+	base := "https://github.com/" + parts[0] + "/" + parts[1]
+	switch kind {
+	case "releases":
+		base += "/releases.atom"
+	case "tags":
+		base += "/tags.atom"
+	case "commits":
+		branch = strings.TrimSpace(branch)
+		if branch == "" || strings.Contains(branch, "..") || !regexp.MustCompile(`^[A-Za-z0-9_./-]+$`).MatchString(branch) {
+			return Feed{}, fmt.Errorf("commit takibi için geçerli bir dal adı girin")
+		}
+		base += "/commits/" + branch + ".atom"
+	default:
+		return Feed{}, fmt.Errorf("geçersiz GitHub takip türü")
+	}
+	return s.AddFeedWithCategory(base, category)
+}

@@ -216,3 +216,34 @@ Kaynak eklerken kategori adı yazabilir veya mevcut kategorilerden seçebilirsin
 boş kategori kaynağı **Kategorisiz** grubuna taşır. Kategori filtresi okuma masası
 ve kütüphanedeki haberleri süzer. Mevcut veritabanlarına kategori alanı açılışta
 eklenir; kaynak yenilemek kategori atamasını değiştirmez.
+
+### Okuma ve kütüphane
+
+- Bir haberi açmak okundu işaretler. Haberdeki düğmelerle okunmadı işaretleyebilir
+  veya **Sonra oku** listesine kaydedebilirsiniz. **Göster** filtresi bu listeleri açar.
+- Yenileme aralığı elle, 5, 15, 30 veya 60 dakika olarak seçilir. Otomatik yenileme
+  uygulama açıkken çalışır. Kaynakların son kontrol zamanı ve hatası kütüphanede görünür.
+- Kütüphane araması başlık, özet ve indirilen metinde çalışır; sonuçlar 100'er kayıt
+  halinde yüklenir. Masaüstü build görevleri ve CI `sqlite_fts5` etiketiyle derlenir.
+  Doğrudan Go komutlarında `go test -tags sqlite_fts5 ./...` ve
+  `go build -tags sqlite_fts5` kullanın. FTS5 içeren veritabanı etiketsiz derlemeyle açılmaz.
+- **Tam metni indir**, web sayfasındaki makale paragraflarını metin olarak çıkarır ve
+  cihazda saklar. Uzak HTML veya JavaScript çalıştırılmaz. JavaScript gerektiren,
+  erişim kısıtlı veya makale yapısı bulunmayan sayfalarda kaynak bağlantısını kullanın.
+  Yazı boyutu ve okuma genişliği ayarları cihazda saklanır.
+
+### Abonelik yönetimi
+
+**Kaynak düzenle**, görünen adı ve kategoriyi değiştirir. Adı boş bırakmak beslemenin
+kendi adını kullanır. **Kaynak yönetimi**, seçili kaynakları kategoriye taşır veya
+haberleriyle birlikte siler; silme ayrı bir onay gerektirir.
+
+OPML içe/dışa aktarma kaynak adreslerini, adlarını ve kategorilerini taşır; haberleri,
+okundu bilgisini veya kaydedilmiş makaleleri taşımaz. Dışa aktarmada yerel dosya
+kaydetme penceresi açılır. İçe aktarmada mevcut kaynaklar atlanır, hatalar kaynak
+bazında gösterilir. Durdurma isteği, o anki indirme tamamlandıktan sonra uygulanır.
+Dosya sınırı 1 MB, aktarım başına kaynak sınırı 500'dür.
+
+GitHub depo eklerken **Sürümler**, **Commitler** veya **Etiketler** seçilebilir.
+Commit takibinde dal adını (örneğin `main` veya `master`) girin. Özel depo erişimi
+ve GitHub hesabındaki yıldızlı depoların topluca alınması bu sürümde yoktur.

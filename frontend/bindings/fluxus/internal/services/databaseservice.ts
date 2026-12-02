@@ -26,12 +26,26 @@ export function AddFeedWithCategory(address: string, category: string): $Cancell
     return $Call.ByID(3571743932, address, category);
 }
 
+/**
+ * AddGitHubRepository selects the public repository feed without requiring an API token.
+ */
+export function AddGitHubRepository(address: string, kind: string, branch: string, category: string): $CancellablePromise<$models.Feed> {
+    return $Call.ByID(2603156179, address, kind, branch, category);
+}
+
 export function BulkEditFeeds(ids: number[] | null, category: string, remove: boolean): $CancellablePromise<void> {
     return $Call.ByID(2223924930, ids, category, remove);
 }
 
 export function ExportOPML(): $CancellablePromise<string> {
     return $Call.ByID(1533270145);
+}
+
+/**
+ * ExportOPMLFile uses the native desktop save dialog rather than WebView downloads.
+ */
+export function ExportOPMLFile(): $CancellablePromise<boolean> {
+    return $Call.ByID(1851844903);
 }
 
 /**
