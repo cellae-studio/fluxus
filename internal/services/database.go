@@ -66,6 +66,10 @@ func (s *DatabaseService) ServiceStartup(ctx context.Context, _ application.Serv
 		_ = db.Close()
 		return fmt.Errorf("connect to SQLite database: %w", err)
 	}
+	if err := s.initFeeds(ctx, db); err != nil {
+		_ = db.Close()
+		return fmt.Errorf("initialize feeds: %w", err)
+	}
 	s.path, s.db = path, db
 	return nil
 }

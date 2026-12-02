@@ -29,10 +29,14 @@ func Run(assets fs.FS) error {
 		},
 	})
 
+	registerContextMenus(app)
+	registerApplicationMenu(app)
+
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "fluxus",
-		Width:  1000,
-		Height: 618,
+		UseApplicationMenu: true,
+		Title:              "fluxus",
+		Width:              1000,
+		Height:             618,
 		Mac: application.MacWindow{
 			InvisibleTitleBarHeight: 50,
 			Backdrop:                application.MacBackdropTranslucent,

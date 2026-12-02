@@ -181,3 +181,18 @@ wails3 task common:generate:icons
 `frontend/src/lib/assets/fluxus.svg` eşitlenen kopyalardır. Logo güncellemelerini
 `build/fluxus.*` kaynaklarında yapın. macOS `.icns` ve Windows `.ico` dosyaları
 Wails tarafından üretilir.
+
+### Masaüstü menüleri
+
+Uygulama menüsü macOS menü çubuğunda, Windows ve Linux pencere menüsünde görünür.
+Standart düzenleme, pencere, yakınlaştırma ve tam ekran işlemleri yerel Wails menü rollerini kullanır.
+
+| İşlem | macOS | Windows / Linux |
+| --- | --- | --- |
+| Kaynak ekle | ⌘N | Ctrl+N |
+| Seçili kaynağı yenile (tüm haberlerde tüm kaynaklar) | ⌘R | Ctrl+R |
+| Tüm kaynakları yenile | ⌘⇧R | Ctrl+Shift+R |
+| Tüm haberler | ⌘1 | Ctrl+1 |
+| Haber listesine dön | Alt+← | Alt+← |
+
+Haber ve kaynak satırlarında ayrıca sağ tık menüleri bulunur.

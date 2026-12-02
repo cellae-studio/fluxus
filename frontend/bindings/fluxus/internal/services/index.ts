@@ -9,5 +9,7 @@ export {
 };
 
 export type {
-    DatabaseInfo
+    Article,
+    DatabaseInfo,
+    Feed
 } from "./models.js";

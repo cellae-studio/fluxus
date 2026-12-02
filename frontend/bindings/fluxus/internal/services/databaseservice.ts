@@ -16,8 +16,23 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * AddFeed also refreshes an existing subscription. Network work completes before a transaction starts.
+ */
+export function AddFeed(address: string): $CancellablePromise<$models.Feed> {
+    return $Call.ByID(3470952204, address);
+}
+
+/**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
 export function Info(): $CancellablePromise<$models.DatabaseInfo> {
     return $Call.ByID(632454577);
+}
+
+export function ListArticles(feedID: number): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(1483787886, feedID);
+}
+
+export function ListFeeds(): $CancellablePromise<$models.Feed[] | null> {
+    return $Call.ByID(3872968786);
 }
