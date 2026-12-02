@@ -19,6 +19,7 @@ import (
 type DatabaseService struct {
 	path string
 	db   *sql.DB
+	fts  bool
 }
 
 type DatabaseInfo struct {

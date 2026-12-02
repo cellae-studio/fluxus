@@ -26,6 +26,22 @@ export function AddFeedWithCategory(address: string, category: string): $Cancell
     return $Call.ByID(3571743932, address, category);
 }
 
+export function BulkEditFeeds(ids: number[] | null, category: string, remove: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2223924930, ids, category, remove);
+}
+
+export function ExportOPML(): $CancellablePromise<string> {
+    return $Call.ByID(1533270145);
+}
+
+/**
+ * FetchArticlePage returns markup for inert, text-only extraction in the WebView.
+ * Scripts or remote markup are never mounted into the application document.
+ */
+export function FetchArticlePage(id: number): $CancellablePromise<string> {
+    return $Call.ByID(611089868, id);
+}
+
 /**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
@@ -59,6 +75,18 @@ export function MarkFeedRead(id: number): $CancellablePromise<void> {
     return $Call.ByID(1349973180, id);
 }
 
+export function MarkLibraryRead(feedID: number, category: string | null): $CancellablePromise<void> {
+    return $Call.ByID(1537310603, feedID, category);
+}
+
+export function ParseOPML(content: string): $CancellablePromise<$models.OPMLSource[] | null> {
+    return $Call.ByID(2466364390, content);
+}
+
+export function SaveArticleContent(id: number, text: string): $CancellablePromise<void> {
+    return $Call.ByID(2272456631, id, text);
+}
+
 export function SetArticleRead(id: number, read: boolean): $CancellablePromise<void> {
     return $Call.ByID(1275241427, id, read);
 }
@@ -76,4 +104,8 @@ export function SetFeedCategory(feedID: number, category: string): $CancellableP
  */
 export function Stats(): $CancellablePromise<$models.ReaderStats> {
     return $Call.ByID(8293960);
+}
+
+export function UpdateFeedDetails(id: number, title: string, category: string): $CancellablePromise<void> {
+    return $Call.ByID(2916430514, id, title, category);
 }

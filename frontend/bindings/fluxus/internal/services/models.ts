@@ -32,6 +32,12 @@ export interface FeedCount {
     "count": number;
 }
 
+export interface OPMLSource {
+    "title": string;
+    "url": string;
+    "category": string;
+}
+
 export interface ReaderStats {
     "totalArticles": number;
     "feedCounts": FeedCount[] | null;

@@ -13,5 +13,6 @@ export type {
     DatabaseInfo,
     Feed,
     FeedCount,
+    OPMLSource,
     ReaderStats
 } from "./models.js";

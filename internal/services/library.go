@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 func migrateLibrary(ctx context.Context, db *sql.DB) error {
@@ -107,10 +108,19 @@ func (s *DatabaseService) Library(feedID int64, category *string, mode string, q
 	}
 	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1)`
 	args := []any{feedID, feedID, category, category, mode, mode}
+	query = strings.TrimSpace(query)
+	if len(query) > 500 {
+		return nil, errors.New("arama en fazla 500 bayt olabilir")
+	}
 	if query != "" {
-		sqlQuery += ` AND (a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\')`
-		pattern := "%" + escapeLike(query) + "%"
-		args = append(args, pattern, pattern, pattern)
+		if s.fts {
+			sqlQuery += ` AND a.id IN (SELECT rowid FROM articles_search WHERE articles_search MATCH ?)`
+			args = append(args, searchTerms(query))
+		} else {
+			sqlQuery += ` AND (a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\')`
+			pattern := "%" + escapeLike(query) + "%"
+			args = append(args, pattern, pattern, pattern)
+		}
 	}
 	sqlQuery += ` ORDER BY a.id DESC LIMIT 100 OFFSET ?`
 	args = append(args, offset)
@@ -129,4 +139,12 @@ func escapeLike(s string) string {
 		result += string(r)
 	}
 	return result
+}
+
+func (s *DatabaseService) MarkLibraryRead(feedID int64, category *string) error {
+	if s.db == nil {
+		return errors.New("database is not initialized")
+	}
+	_, err := s.db.Exec(`UPDATE articles SET is_read=1 WHERE (?=0 OR feed_id=?) AND feed_id IN (SELECT id FROM feeds WHERE ? IS NULL OR category=?)`, feedID, feedID, category, category)
+	return err
 }

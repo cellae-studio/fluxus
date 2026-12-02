@@ -1,0 +1,62 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// FetchArticlePage returns markup for inert, text-only extraction in the WebView.
+// Scripts or remote markup are never mounted into the application document.
+func (s *DatabaseService) FetchArticlePage(id int64) (string, error) {
+	if s.db == nil {
+		return "", errors.New("database is not initialized")
+	}
+	var address string
+	if err := s.db.QueryRow("SELECT url FROM articles WHERE id=?", id).Scan(&address); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return "", errors.New("haberin geçerli bir web adresi yok")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "Fluxus/0.1 Reader")
+	response, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return "", fmt.Errorf("sayfa HTTP %d döndürdü", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, (5<<20)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > 5<<20 {
+		return "", errors.New("sayfa 5 MB sınırını aşıyor")
+	}
+	return string(body), nil
+}
+func (s *DatabaseService) SaveArticleContent(id int64, text string) error {
+	if s.db == nil {
+		return errors.New("database is not initialized")
+	}
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > 1<<20 {
+		return errors.New("makale metni boş veya çok uzun")
+	}
+	result, err := s.db.Exec("UPDATE articles SET content_text=? WHERE id=?", text, id)
+	return changed(result, err)
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
  import { onMount } from 'svelte';
+ import { extractArticle } from '#lib/reader/extract.js';
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
  import Dashboard from '#lib/components/Dashboard.svelte';
@@ -11,6 +12,23 @@
  import { DatabaseService } from '#lib/services/backend.js';
  import type { Feed, Article, ReaderStats } from '#lib/services/backend.js';
  import logo from '#lib/assets/fluxus.svg';
+ let readerSize = $state(17);
+ let readerWidth = $state(760);
+ let loadingContent = $state(false);
+ let fullText = $state(true);
+ function saveReader() { try { localStorage.setItem('fluxus-reader',JSON.stringify({size:readerSize,width:readerWidth})); } catch {} }
+ onMount(() => { try {const stored=JSON.parse(localStorage.getItem('fluxus-reader') ?? '{}'); if([15,17,19,21].includes(stored.size)) readerSize=stored.size; if([600,760,920].includes(stored.width)) readerWidth=stored.width; } catch {} });
+ async function loadFullText() {
+  if(!active || loadingContent) return;
+  if(active.contentText) { fullText=!fullText; return; }
+  const article=active; loadingContent=true; error='';
+  try {
+   const markup=await DatabaseService.FetchArticlePage(article.id);
+   const text=extractArticle(markup);
+   await DatabaseService.SaveArticleContent(article.id,text);
+   await patchArticle(article.id,{contentText:text}); if(active?.id===article.id) fullText=true;
+  } catch(e) { if(active?.id===article.id) error=String(e); } finally {loadingContent=false;}
+ }
  let libraryMode = $state('all');
  let searchQuery = $state('');
  let refreshMinutes = $state(15);
@@ -37,7 +55,7 @@
    await load(selected,true);
   }
  }
- async function markRead() { try { await DatabaseService.MarkFeedRead(selected); await load(); } catch(e){error=String(e);} }
+ async function markRead() { try { await DatabaseService.MarkLibraryRead(selected,categoryFilter); await load(); } catch(e){error=String(e);} }
  onMount(() => {
   try { const stored=Number(localStorage.getItem('fluxus-refresh-minutes') ?? 15); if([0,5,15,30,60].includes(stored)) refreshMinutes=stored; } catch {}
   let last=Date.now();
@@ -151,6 +169,7 @@
  }
  async function choose(id: number) { if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
  async function openArticle(article: Article) {
+  searchQuery='';
   categoryFilter = null; view = 'reader'; error = ''; articles = [];
   const pending = load(article.feedId);
   const sequence = loadSequence;
@@ -198,21 +217,23 @@
    {#if view==='dashboard'}
     <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={openArticle} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
    {:else}
+   {#if !active}<form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input type="search" maxlength="500" bind:value={searchQuery} placeholder="Tüm kütüphanede ara" aria-label="Başlık, özet ve indirilen metinde ara" /><button>Ara</button></form>{/if}
    <div class="mb-6 flex items-center justify-between gap-4">
     <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'Tüm haberler' : categoryFilter || 'Kategorisiz')}</h2>
     {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
    </div>
    {#if active}
+    <div class="reader-settings"><button disabled={loadingContent} onclick={loadFullText}>{loadingContent ? 'Metin indiriliyor…' : active.contentText && fullText ? 'Özeti göster' : active.contentText ? 'Tam metni göster' : 'Tam metni indir'}</button><label>Yazı <select bind:value={readerSize} onchange={saveReader}>{#each [15,17,19,21] as size}<option value={size}>{size}px</option>{/each}</select></label><label>Genişlik <select bind:value={readerWidth} onchange={saveReader}><option value={600}>Dar</option><option value={760}>Orta</option><option value={920}>Geniş</option></select></label></div>
     <div class="mb-4 flex flex-wrap gap-4 text-sm text-accent"><button onclick={() => active && setRead(active,!active.isRead)}>{active.isRead ? 'Okunmadı işaretle' : 'Okundu işaretle'}</button><button onclick={() => active && setSaved(active)}>{active.saved ? 'Sonra oku listesinden çıkar' : 'Sonra oku'}</button></div>
-    <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}`} class="reading-article">
+    <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}; --reader-size:${readerSize}px; max-width:${readerWidth}px`} class="reading-article">
      <button class="mb-5 text-sm text-accent" onclick={() => active=null}>← Haberlere dön</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
      <p class="mb-5 text-xs text-muted">{active.published}</p>
-     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
+     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
      {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Kaynağında oku ↗</a>{/if}
     </article>
    {:else if articles.length}
-    <button class="mb-4 text-sm text-accent" onclick={markRead}>Bu kaynağın tüm haberlerini okundu işaretle</button>
+    <button class="mb-4 text-sm text-accent" onclick={markRead}>{selected ? 'Bu kaynağı okundu işaretle' : categoryFilter !== null ? 'Bu kategoriyi okundu işaretle' : 'Tüm haberleri okundu işaretle'}</button>
     <div class="space-y-3">{#each articles as article (article.id)}
      <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="reader-card block w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-accent" onclick={() => openArticle(article)}>
       <p class="mb-2 text-xs text-muted">{feeds.find(f => f.id===article.feedId)?.title} · {article.published}</p>
@@ -276,6 +297,9 @@
 </dialog>
 
 <style>
+ .library-search { display:flex; gap:12px; margin-bottom:24px; } .library-search input { flex:1; min-width:0; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:10px 12px; font-size:13px; } .library-search button { color:var(--accent); font-size:13px; }
+ .reader-settings { display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin-bottom:20px; color:var(--muted); font-size:12px; } .reader-settings button { color:var(--accent); } .reader-settings select { margin-left:8px; padding:5px 25px 5px 8px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:6px; font-size:12px; }
+
  .category-toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:24px; font-size:12px; color:var(--muted); }
  .category-toolbar select,.add-dialog select { background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 30px 8px 12px; font-size:12px; max-width:100%; }
  .category-toolbar button { margin-left:auto; color:var(--accent); } .category-toolbar button:disabled { opacity:.4; }
@@ -295,7 +319,7 @@
 
  .reading-article { max-width:760px; margin:auto; padding:36px; border:1px solid var(--line); border-radius:6px 24px 6px 6px; background:var(--surface); }
  .reading-article h3 { font-family:Georgia,'Times New Roman',serif; font-size:clamp(28px,3vw,40px); line-height:1.2; font-weight:400; letter-spacing:-.035em; }
- .reading-article p.whitespace-pre-wrap { font-size:16px; line-height:1.9; color:var(--ink); }
+ .reading-article p.whitespace-pre-wrap { font-size:var(--reader-size,17px); line-height:1.9; color:var(--ink); }
  @media(max-width:640px) { .reading-article { padding:24px; } }
 
  .app-header { display:flex; align-items:center; gap:48px; padding:46px 40px 18px; border-bottom:1px solid var(--line); }

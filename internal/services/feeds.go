@@ -73,7 +73,10 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateCategories(ctx, db); err != nil {
 		return err
 	}
-	return migrateLibrary(ctx, db)
+	if err = migrateLibrary(ctx, db); err != nil {
+		return err
+	}
+	return s.initSearch(ctx, db)
 }
 
 func (s *DatabaseService) ListFeeds() ([]Feed, error) {
