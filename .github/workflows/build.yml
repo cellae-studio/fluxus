@@ -1,0 +1,173 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  version:
+    name: Validate release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - run: node --test scripts/version.test.mjs
+      - id: version
+        name: Check metadata and release tag
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        shell: bash
+        run: |
+          version=$(node scripts/version.mjs check "$RELEASE_TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+          - runner: macos-15-intel
+            platform: darwin
+            arch: amd64
+          - runner: windows-2025
+            platform: windows
+            arch: amd64
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: amd64
+    env:
+      CGO_ENABLED: '1'
+      APP_VERSION: ${{ needs.version.outputs.version }}
+      APP_PLATFORM: ${{ matrix.platform }}
+      APP_ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
+      - name: Install Windows C compiler
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Enable Windows C compiler
+        if: runner.os == 'Windows'
+        run: echo 'C:/msys64/ucrt64/bin' >> "$GITHUB_PATH"
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Prepare embedded assets for binding generation
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/.gitkeep
+      - name: Build with Wails
+        run: wails3 build ARCH="$APP_ARCH"
+      - name: Test and vet Go
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Check frontend types
+        run: npm run check --prefix frontend
+      - name: Create artifact directory
+        run: mkdir -p release-assets
+      - name: Package macOS application
+        if: runner.os == 'macOS'
+        run: |
+          wails3 task darwin:create:app:bundle
+          ditto -c -k --sequesterRsrc --keepParent bin/fluxus.app "release-assets/fluxus-v${APP_VERSION}-${APP_PLATFORM}-${APP_ARCH}.zip"
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -LiteralPath bin/fluxus.exe -DestinationPath "release-assets/fluxus-v$env:APP_VERSION-$env:APP_PLATFORM-$env:APP_ARCH.zip"
+      - name: Package Linux executable
+        if: runner.os == 'Linux'
+        run: tar -czf "release-assets/fluxus-v${APP_VERSION}-${APP_PLATFORM}-${APP_ARCH}.tar.gz" -C bin fluxus
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fluxus-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      APP_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fluxus-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify all platforms and compute checksums
+        working-directory: release-assets
+        shell: bash
+        run: |
+          for target in darwin-arm64.zip darwin-amd64.zip windows-amd64.zip linux-amd64.tar.gz; do
+            test -s "fluxus-v${APP_VERSION}-${target}"
+          done
+          sha256sum ./*.zip ./*.tar.gz > SHA256SUMS
+      - name: Publish complete release
+        working-directory: release-assets
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft > /tmp/fluxus-release-draft; then
+            if grep -qx false /tmp/fluxus-release-draft; then
+              echo "Release $RELEASE_TAG is already published."
+              exit 0
+            fi
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fluxus $RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" ./*.zip ./*.tar.gz SHA256SUMS --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest

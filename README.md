@@ -130,3 +130,38 @@ metotlarını değiştirdikten sonra `wails3 build` ya da `wails3 dev` ile yenid
 olarak tutulur.
 
 [Wails başlangıç kılavuzu](https://wails.io/quick-start/first-app/)
+
+## GitHub Actions ve sürümler
+
+[Build and Release](https://github.com/cellae-studio/fluxus/actions/workflows/build.yml)
+`main` push'larında, PR'larda ve elle tetiklendiğinde dört hedefi derler:
+
+- macOS Apple Silicon (`darwin-arm64`) ve Intel (`darwin-amd64`): `.app` içeren ZIP.
+- Windows x64 (`windows-amd64`): taşınabilir `.exe` ZIP.
+- Linux x64 (`linux-amd64`): çalıştırılabilir dosya içeren `.tar.gz`.
+
+Her hedef CGO ile Wails üretim derlemesini, Go testlerini, `go vet` ve frontend
+tip kontrolünü çalıştırır. Çıktılar Actions artifact olarak 14 gün saklanır.
+Linux sürümü GTK4 ve WebKitGTK 6.0 gerektirir (Ubuntu 24.04+).
+macOS paketleri ad hoc imzalıdır; Apple Developer imzası/notarization içermez.
+
+Sürümün kaynağı `build/config.yml` dosyasıdır. Yeni sürüm için:
+
+```sh
+node scripts/version.mjs set 0.2.0
+node scripts/version.mjs check v0.2.0
+node --test scripts/version.test.mjs
+git add build frontend/package.json frontend/package-lock.json
+git commit -m "chore: release v0.2.0"
+git tag -a v0.2.0 -m "Fluxus v0.2.0"
+git push origin main v0.2.0
+```
+
+Sürüm aracı frontend paketini, lockfile'ı ve platform sürüm bilgilerini birlikte
+günceller. Kararlı `X.Y.Z` sürümleri desteklenir; etiket `vX.Y.Z` biçimindedir.
+Etiket ile metadata uyuşmazsa workflow derlemeye başlamadan durur.
+
+Etiket push'u tüm hedefleri başarıyla derledikten sonra dört arşivi ve
+`SHA256SUMS` dosyasını bir taslak release'e yükler, ardından release'i yayımlar.
+İmzalama sırrı gerekmez; release işi yalnızca GitHub'ın `GITHUB_TOKEN` yetkisini
+kullanır. Yayımlanmış release yeniden çalıştırıldığında değiştirilmez.
