@@ -33,6 +33,13 @@ export function Info(): $CancellablePromise<$models.DatabaseInfo> {
     return $Call.ByID(632454577);
 }
 
+/**
+ * Library applies all filters before limiting results. Offset supports paging.
+ */
+export function Library(feedID: number, category: string | null, mode: string, query: string, offset: number): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(301066548, feedID, category, mode, query, offset);
+}
+
 export function ListArticles(feedID: number): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(1483787886, feedID);
 }
@@ -46,6 +53,18 @@ export function ListCategoryArticles(category: string): $CancellablePromise<$mod
 
 export function ListFeeds(): $CancellablePromise<$models.Feed[] | null> {
     return $Call.ByID(3872968786);
+}
+
+export function MarkFeedRead(id: number): $CancellablePromise<void> {
+    return $Call.ByID(1349973180, id);
+}
+
+export function SetArticleRead(id: number, read: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1275241427, id, read);
+}
+
+export function SetArticleSaved(id: number, saved: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2439859258, id, saved);
 }
 
 export function SetFeedCategory(feedID: number, category: string): $CancellablePromise<void> {

@@ -11,6 +11,40 @@
  import { DatabaseService } from '#lib/services/backend.js';
  import type { Feed, Article, ReaderStats } from '#lib/services/backend.js';
  import logo from '#lib/assets/fluxus.svg';
+ let libraryMode = $state('all');
+ let searchQuery = $state('');
+ let refreshMinutes = $state(15);
+ let paging = $state(false);
+ let hasMore = $state(false);
+ async function changeLibrary() { view='reader'; error=''; try { await load(); } catch(e){ error=String(e); } }
+ async function nextPage() {
+  if(paging) return;
+  paging=true;
+  const sequence=loadSequence, feed=selected, category=categoryFilter, mode=libraryMode, query=searchQuery, previousView=view;
+  const current=()=>sequence===loadSequence && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery && previousView===view;
+  try {
+   const more=(await DatabaseService.Library(feed,category,mode,query,articles.length)) ?? [];
+   if(current()) { articles=[...articles,...more]; hasMore=more.length===100; }
+  } catch(e){if(current()) error=String(e);} finally{paging=false;}
+ }
+ async function setRead(article: Article, read: boolean) { try { await DatabaseService.SetArticleRead(article.id,read); await patchArticle(article.id,{isRead:read}); } catch(e){error=String(e);} }
+ async function setSaved(article: Article) { try { const saved=!article.saved; await DatabaseService.SetArticleSaved(article.id,saved); await patchArticle(article.id,{saved}); } catch(e){error=String(e);} }
+ async function patchArticle(id:number,patch:Partial<Article>) {
+  articles=articles.map(a=>a.id===id?{...a,...patch}:a);latest=latest.map(a=>a.id===id?{...a,...patch}:a); if(active?.id===id) active={...active,...patch};
+  if(libraryMode==='unread' || libraryMode==='saved') {
+   articles=articles.filter(a=>libraryMode==='unread' ? !a.isRead : a.saved);
+   // Restart filtered paging: membership changes move the database OFFSET.
+   await load(selected,true);
+  }
+ }
+ async function markRead() { try { await DatabaseService.MarkFeedRead(selected); await load(); } catch(e){error=String(e);} }
+ onMount(() => {
+  try { const stored=Number(localStorage.getItem('fluxus-refresh-minutes') ?? 15); if([0,5,15,30,60].includes(stored)) refreshMinutes=stored; } catch {}
+  let last=Date.now();
+  const timer=setInterval(()=> { if(refreshMinutes && !busy && feeds.length && Date.now()-last>=refreshMinutes*60000) { last=Date.now(); void refresh(feeds); } },15000);
+  return ()=>clearInterval(timer);
+ });
+ function saveRefresh() { try { localStorage.setItem('fluxus-refresh-minutes',String(refreshMinutes)); } catch {} }
  let categoryFilter: string | null = $state(null);
  let newCategory = $state('');
  let categoryDialog: HTMLDialogElement | undefined = $state();
@@ -47,12 +81,13 @@
  const visibleFeeds = $derived(categoryFilter === null ? feeds : feeds.filter(f => f.category === categoryFilter));
  const visibleStats = $derived({ totalArticles: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)).reduce((total,c) => total+c.count,0), feedCounts: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)) });
  let loadSequence = 0;
- async function load(id = selected) {
+ async function load(id = selected, preserveArticle = false) {
   const sequence=++loadSequence;
-  selected = id; active = null;
-  const [items, all, counts] = await Promise.all([DatabaseService.ListArticles(id), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
+  selected = id; if(!preserveArticle) active = null;
+  const [items, all, counts] = await Promise.all([DatabaseService.Library(id,categoryFilter,libraryMode,searchQuery,0), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
   if(sequence!==loadSequence) return;
-  articles = (id===0 ? all : items) ?? []; latest = all ?? []; stats = counts;
+  articles = items ?? []; hasMore=articles.length===100; latest = all ?? []; stats = counts;
+  if(preserveArticle && active) active=articles.find(a=>a.id===active?.id) ?? latest.find(a=>a.id===active?.id) ?? active;
  }
  onMount(() => Events.On('reader:menu', async ({ data }) => {
   const id = Number(data.id);
@@ -102,13 +137,15 @@
   if (busy) return;
   busy = true; error = '';
   const failures: string[] = [];
+  const sequence=loadSequence, previousView=view, previousArticle=active?.id;
+  const feed=selected, category=categoryFilter, mode=libraryMode, query=searchQuery;
   try {
    for (const feed of sources) {
     try { await DatabaseService.AddFeed(feed.url); }
     catch (e) { failures.push(`${feed.title}: ${String(e)}`); }
    }
    feeds = (await DatabaseService.ListFeeds()) ?? [];
-   await load();
+   if(sequence===loadSequence && previousView===view && previousArticle===active?.id && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery) await load(selected,true);
    error = failures.join('\n');
   } catch (e) { error = String(e); } finally { busy = false; }
  }
@@ -119,7 +156,7 @@
   const sequence = loadSequence;
   try {
    await pending;
-   if (sequence === loadSequence && view === 'reader') active = article;
+   if (sequence === loadSequence && view === 'reader') { active = article; await setRead(article,true); }
   } catch (e) { if (sequence === loadSequence) error = String(e); }
  }
 </script>
@@ -139,13 +176,15 @@
    <h2>Kaynaklar</h2>
    <button class="feed-nav" class:active-feed={selected===0} onclick={() => choose(0)}>Tüm haberler <span>{stats.totalArticles}</span></button>
    {#each feeds as feed (feed.id)}
-    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}</span></button>
+    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}<small class="block text-xs text-muted" title={feed.lastError || feed.lastChecked}>{feed.lastError ? 'Yenileme hatası' : feed.lastChecked ? 'Son kontrol: ' + new Date(feed.lastChecked).toLocaleTimeString('tr',{hour:'2-digit',minute:'2-digit'}) : 'Henüz yenilenmedi'}</small></span></button>
    {/each}
    <button class="overview-link" onclick={openAdd}>＋ Kaynak ekle</button>
   </aside>
   {/if}
   <section class="workspace">
    <div class="category-toolbar">
+    <label for="library-mode">Göster</label><select id="library-mode" bind:value={libraryMode} onchange={changeLibrary}><option value="all">Tüm haberler</option><option value="unread">Okunmamış</option><option value="saved">Sonra oku</option></select>
+    <label for="auto-refresh">Yenileme</label><select id="auto-refresh" bind:value={refreshMinutes} onchange={saveRefresh}><option value={0}>Elle</option><option value={5}>5 dakika</option><option value={15}>15 dakika</option><option value={30}>30 dakika</option><option value={60}>1 saat</option></select>
     <label for="category-filter">Kategori</label>
     <select id="category-filter" bind:value={categoryFilter} onchange={filterCategory}>
      <option value={null}>Tüm kategoriler</option><option value="">Kategorisiz</option>
@@ -164,6 +203,7 @@
     {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
    </div>
    {#if active}
+    <div class="mb-4 flex flex-wrap gap-4 text-sm text-accent"><button onclick={() => active && setRead(active,!active.isRead)}>{active.isRead ? 'Okunmadı işaretle' : 'Okundu işaretle'}</button><button onclick={() => active && setSaved(active)}>{active.saved ? 'Sonra oku listesinden çıkar' : 'Sonra oku'}</button></div>
     <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}`} class="reading-article">
      <button class="mb-5 text-sm text-accent" onclick={() => active=null}>← Haberlere dön</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
@@ -172,12 +212,14 @@
      {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Kaynağında oku ↗</a>{/if}
     </article>
    {:else if articles.length}
+    <button class="mb-4 text-sm text-accent" onclick={markRead}>Bu kaynağın tüm haberlerini okundu işaretle</button>
     <div class="space-y-3">{#each articles as article (article.id)}
-     <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="reader-card block w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-accent" onclick={() => active=article}>
+     <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="reader-card block w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-accent" onclick={() => openArticle(article)}>
       <p class="mb-2 text-xs text-muted">{feeds.find(f => f.id===article.feedId)?.title} · {article.published}</p>
-      <h3 class="font-semibold leading-snug">{article.title}</h3>
+      <h3 class="font-semibold leading-snug" class:opacity-60={article.isRead}>{!article.isRead ? '● ' : ''}{article.title}{article.saved ? ' · Kaydedildi' : ''}</h3>
      </button>
     {/each}</div>
+    {#if hasMore}<button class="mt-5 text-sm text-accent" disabled={paging} onclick={nextPage}>{paging ? 'Yükleniyor…' : 'Daha fazla haber'}</button>{/if}
    {:else}<div class="rounded-xl border border-dashed border-line p-12 text-center"><h3 class="mb-2 font-medium">Henüz haber yok</h3><p class="text-sm text-muted">Haberleri indirmek için bir RSS veya Atom adresi ekleyin.</p></div>{/if}
    {/if}
    </div>

@@ -14,18 +14,23 @@ import (
 )
 
 type Feed struct {
-	Category string `json:"category"`
-	ID       int64  `json:"id"`
-	URL      string `json:"url"`
-	Title    string `json:"title"`
+	LastChecked string `json:"lastChecked"`
+	LastError   string `json:"lastError"`
+	Category    string `json:"category"`
+	ID          int64  `json:"id"`
+	URL         string `json:"url"`
+	Title       string `json:"title"`
 }
 type Article struct {
-	ID        int64  `json:"id"`
-	FeedID    int64  `json:"feedId"`
-	Title     string `json:"title"`
-	URL       string `json:"url"`
-	Summary   string `json:"summary"`
-	Published string `json:"published"`
+	IsRead      bool   `json:"isRead"`
+	Saved       bool   `json:"saved"`
+	ContentText string `json:"contentText"`
+	ID          int64  `json:"id"`
+	FeedID      int64  `json:"feedId"`
+	Title       string `json:"title"`
+	URL         string `json:"url"`
+	Summary     string `json:"summary"`
+	Published   string `json:"published"`
 }
 
 type feedDocument struct {
@@ -65,14 +70,17 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	return migrateCategories(ctx, db)
+	if err = migrateCategories(ctx, db); err != nil {
+		return err
+	}
+	return migrateLibrary(ctx, db)
 }
 
 func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id, url, title, category FROM feeds ORDER BY title, id")
+	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error FROM feeds ORDER BY title, id")
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +88,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	feeds := []Feed{}
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category); err != nil {
+		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError); err != nil {
 			return nil, err
 		}
 		feeds = append(feeds, f)
@@ -92,26 +100,17 @@ func (s *DatabaseService) ListArticles(feedID int64) ([]Article, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query(`SELECT id, feed_id, title, url, summary, published FROM articles WHERE (? = 0 OR feed_id = ?) ORDER BY id DESC LIMIT 500`, feedID, feedID)
+	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a WHERE (?=0 OR a.feed_id=?) ORDER BY a.id DESC LIMIT 500", feedID, feedID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	articles := []Article{}
-	for rows.Next() {
-		var a Article
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published); err != nil {
-			return nil, err
-		}
-		articles = append(articles, a)
-	}
-	return articles, rows.Err()
+	return readArticles(rows)
 }
 
 // AddFeed also refreshes an existing subscription. Network work completes before a transaction starts.
 func (s *DatabaseService) AddFeed(address string) (Feed, error) { return s.addFeed(address, nil) }
 
-func (s *DatabaseService) addFeed(address string, category *string) (Feed, error) {
+func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, retErr error) {
 	if s.db == nil {
 		return Feed{}, errors.New("database is not initialized")
 	}
@@ -119,6 +118,11 @@ func (s *DatabaseService) addFeed(address string, category *string) (Feed, error
 	if err != nil {
 		return Feed{}, err
 	}
+	defer func() {
+		if retErr != nil {
+			_, _ = s.db.Exec("UPDATE feeds SET last_checked=?,last_error=? WHERE url=?", time.Now().UTC().Format(time.RFC3339), retErr.Error(), address)
+		}
+	}()
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return Feed{}, errors.New("geçerli bir HTTP veya HTTPS besleme adresi girin")
@@ -199,6 +203,9 @@ func (s *DatabaseService) addFeed(address string, category *string) (Feed, error
 		if err != nil {
 			return Feed{}, err
 		}
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE feeds SET last_checked=?,last_error='' WHERE id=?", time.Now().UTC().Format(time.RFC3339), f.ID); err != nil {
+		return Feed{}, err
 	}
 	if err = tx.Commit(); err != nil {
 		return Feed{}, err

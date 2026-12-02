@@ -70,20 +70,11 @@ func (s *DatabaseService) ListCategoryArticles(category string) ([]Article, erro
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query(`SELECT a.id,a.feed_id,a.title,a.url,a.summary,a.published FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE f.category=? ORDER BY a.id DESC LIMIT 500`, category)
+	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE f.category=? ORDER BY a.id DESC LIMIT 500", category)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	articles := []Article{}
-	for rows.Next() {
-		var a Article
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published); err != nil {
-			return nil, err
-		}
-		articles = append(articles, a)
-	}
-	return articles, rows.Err()
+	return readArticles(rows)
 }
 func (s *DatabaseService) AddFeedWithCategory(address, category string) (Feed, error) {
 	category, err := validateCategory(category)
