@@ -4,13 +4,19 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestDatabasePersistsAcrossServiceRestarts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "data ?#", "fluxus.db")
+	directory := "data ?# %"
+	if runtime.GOOS == "windows" {
+		// Windows rejects '?' in file names; still exercise URI escaping of '#' and '%'.
+		directory = "data # %"
+	}
+	path := filepath.Join(t.TempDir(), directory, "fluxus.db")
 	s := &DatabaseService{path: path}
 	if err := s.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		t.Fatal(err)
