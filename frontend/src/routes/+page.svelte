@@ -1,9 +1,10 @@
 <script lang="ts">
- import { onMount } from 'svelte';
+ import { onMount, tick } from 'svelte';
  import { extractArticle } from '#lib/reader/extract.js';
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
  import SubscriptionTools from '#lib/components/SubscriptionTools.svelte';
+ import CommandPalette from '#lib/components/CommandPalette.svelte';
  import Dashboard from '#lib/components/Dashboard.svelte';
  import ThemeSelect from '#lib/components/ThemeSelect.svelte';
  import SplashScreen from '#lib/components/SplashScreen.svelte';
@@ -50,6 +51,7 @@
  async function setSaved(article: Article) { try { const saved=!article.saved; await DatabaseService.SetArticleSaved(article.id,saved); await patchArticle(article.id,{saved}); } catch(e){error=String(e);} }
  async function patchArticle(id:number,patch:Partial<Article>) {
   articles=articles.map(a=>a.id===id?{...a,...patch}:a);latest=latest.map(a=>a.id===id?{...a,...patch}:a); if(active?.id===id) active={...active,...patch};
+  readingQueue=readingQueue.map(a=>a.id===id?{...a,...patch}:a);
   if(libraryMode==='unread' || libraryMode==='saved') {
    articles=articles.filter(a=>libraryMode==='unread' ? !a.isRead : a.saved);
    // Restart filtered paging: membership changes move the database OFFSET.
@@ -106,16 +108,54 @@
  let busy = $state(false);
  let error = $state('');
  let active: Article | null = $state(null);
+ let readingQueue: Article[] = [];
+ function goHome() { ++loadSequence; view='dashboard'; active=null; readingQueue=[]; }
+ function backToList() { active=null; readingQueue=[]; }
+ async function moveArticle(delta:number) {
+  const queue=active && readingQueue.length?readingQueue:(view==='dashboard'?latest:articles);
+  if(!queue.length)return;
+  const current=active?queue.findIndex(a=>a.id===active?.id):-1;
+  const index=current<0?0:Math.max(0,Math.min(queue.length-1,current+delta));
+  readingQueue=queue;await openArticle(queue[index],true);
+ }
+ async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
+ async function openMode(mode:string){libraryMode=mode;selected=0;await changeLibrary();}
+ const commands=$derived.by(()=>[
+  {id:'home',label:'Okuma masasına dön',run:goHome},
+  {id:'library',label:'Tüm haberleri aç',run:()=>openMode('all')},
+  {id:'unread',label:'Okunmamış haberler',run:()=>openMode('unread')},
+  {id:'saved',label:'Sonra oku listesi',run:()=>openMode('saved')},
+  {id:'search',label:'Kütüphanede ara',shortcut:'/',run:focusSearch},
+  {id:'next',label:'Sonraki haber',shortcut:'J',run:()=>moveArticle(1)},
+  {id:'previous',label:'Önceki haber',shortcut:'K',run:()=>moveArticle(-1)},
+  {id:'save',label:active?.saved?'Haberi sonra oku listesinden çıkar':'Haberi sonra oku listesine ekle',shortcut:'S',disabled:!active,run:()=>active?setSaved(active):undefined},
+  {id:'read',label:active?.isRead?'Haberi okunmadı işaretle':'Haberi okundu işaretle',shortcut:'M',disabled:!active,run:()=>active?setRead(active,!active.isRead):undefined},
+  {id:'add',label:'Kaynak ekle',disabled:busy,run:openAdd},
+  {id:'refresh',label:'Tüm kaynakları yenile',disabled:busy,run:()=>refresh(feeds)}
+ ]);
+ onMount(()=>{
+  const keydown=(event:KeyboardEvent)=>{
+   const target=event.target as HTMLElement;
+   if(event.defaultPrevented||event.repeat||event.metaKey||event.ctrlKey||event.altKey||document.querySelector('dialog[open]')||target.closest('input,textarea,select,[contenteditable=true]'))return;
+   const key=event.key.toLowerCase();
+   if(!['j','k','s','m','/'].includes(key))return;
+   event.preventDefault();
+   if(key==='j')void moveArticle(1);else if(key==='k')void moveArticle(-1);else if(key==='s'&&active)void setSaved(active);else if(key==='m'&&active)void setRead(active,!active.isRead);else if(key==='/')void focusSearch();
+  };
+  window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);
+ });
  const categories = $derived([...new Set(feeds.map(f => f.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'tr')));
  const visibleFeeds = $derived(categoryFilter === null ? feeds : feeds.filter(f => f.category === categoryFilter));
  const visibleStats = $derived({ totalArticles: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)).reduce((total,c) => total+c.count,0), feedCounts: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)) });
  let loadSequence = 0;
- async function load(id = selected, preserveArticle = false) {
+ async function load(id = selected, preserveArticle = false, preserveQueue = false) {
   const sequence=++loadSequence;
   selected = id; if(!preserveArticle) active = null;
+  if(!preserveArticle && !preserveQueue) readingQueue=[];
   const [items, all, counts] = await Promise.all([DatabaseService.Library(id,categoryFilter,libraryMode,searchQuery,0), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
   if(sequence!==loadSequence) return;
   articles = items ?? []; hasMore=articles.length===100; latest = all ?? []; stats = counts;
+  readingQueue=readingQueue.map(a=>articles.find(item=>item.id===a.id) ?? latest.find(item=>item.id===a.id) ?? a);
   if(preserveArticle && active) active=articles.find(a=>a.id===active?.id) ?? latest.find(a=>a.id===active?.id) ?? active;
  }
  onMount(() => Events.On('reader:menu', async ({ data }) => {
@@ -128,7 +168,7 @@
     case 'refresh-selected': await refresh(selected ? feeds.filter(f => f.id === selected) : feeds); break;
     case 'refresh-all': await refresh(feeds); break;
     case 'show-all': await choose(0); break;
-    case 'back-to-list': view = 'reader'; active = null; break;
+    case 'back-to-list': view = 'reader'; backToList(); break;
     case 'open-article': if (article) await openArticle(article); break;
     case 'open-url': if (article?.url) await Browser.OpenURL(article.url); break;
     case 'copy-article': if (article?.url) await Clipboard.SetText(article.url); break;
@@ -179,14 +219,15 @@
   } catch (e) { error = String(e); } finally { busy = false; }
  }
  async function choose(id: number) { if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
- async function openArticle(article: Article) {
+ async function openArticle(article: Article, keepQueue=false) {
+  if(!keepQueue) readingQueue=[...(view==='dashboard'?latest:articles)];
   searchQuery='';
   categoryFilter = null; view = 'reader'; error = ''; articles = [];
-  const pending = load(article.feedId);
+  const pending = load(article.feedId,false,true);
   const sequence = loadSequence;
   try {
    await pending;
-   if (sequence === loadSequence && view === 'reader') { active = article; await setRead(article,true); }
+   if (sequence === loadSequence && view === 'reader') { active = articles.find(a=>a.id===article.id) ?? latest.find(a=>a.id===article.id) ?? readingQueue.find(a=>a.id===article.id) ?? article; await setRead(active,true); }
   } catch (e) { if (sequence === loadSequence) error = String(e); }
  }
 </script>
@@ -195,14 +236,14 @@
 <div inert={!splashFinished} aria-busy={!startupReady}>
 <main class="min-h-screen bg-canvas text-ink">
  <header class="app-header">
-  <button class="brand-link" onclick={() => { view='dashboard'; active=null; }} aria-label="Fluxus ana sayfa"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
-  <nav aria-label="Ana gezinme"><button class:current={view==='dashboard'} onclick={() => { view='dashboard'; active=null; }}>Okuma masası</button><button class:current={view==='reader'} onclick={() => choose(0)}>Kütüphane <span>{stats.totalArticles}</span></button></nav>
-  <div class="header-actions"><button class="new-source" aria-label="Kaynak ekle" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Kaynak ekle</span></button><ThemeSelect /></div>
+  <button class="brand-link" onclick={goHome} aria-label="Fluxus ana sayfa"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
+  <nav aria-label="Ana gezinme"><button class:current={view==='dashboard'} onclick={goHome}>Okuma masası</button><button class:current={view==='reader'} onclick={() => choose(0)}>Kütüphane <span>{stats.totalArticles}</span></button></nav>
+  <div class="header-actions"><CommandPalette {commands} onerror={(cause)=>error=String(cause)} /><button class="new-source" aria-label="Kaynak ekle" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Kaynak ekle</span></button><ThemeSelect /></div>
  </header>
  <div class="app-body" class:reader-layout={view==='reader'}>
   {#if view==='reader'}
   <aside class="reader-sidebar">
-   <button class="overview-link" onclick={() => { view='dashboard'; active=null; }}>← Okuma masası</button>
+   <button class="overview-link" onclick={goHome}>← Okuma masası</button>
    <h2>Kaynaklar</h2>
    <button class="feed-nav" class:active-feed={selected===0} onclick={() => choose(0)}>Tüm haberler <span>{stats.totalArticles}</span></button>
    {#each feeds as feed (feed.id)}
@@ -227,9 +268,9 @@
    {#key active?.id ?? `${view}-${selected}`}
    <div use:enter={splashFinished}>
    {#if view==='dashboard'}
-    <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={openArticle} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
+    <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={(article)=>openArticle(article)} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
    {:else}
-   {#if !active}<form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input type="search" maxlength="500" bind:value={searchQuery} placeholder="Tüm kütüphanede ara" aria-label="Başlık, özet ve indirilen metinde ara" /><button>Ara</button></form>{/if}
+   {#if !active}<form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input id="library-search" type="search" maxlength="500" bind:value={searchQuery} placeholder="Tüm kütüphanede ara" aria-label="Başlık, özet ve indirilen metinde ara" /><button>Ara</button></form>{/if}
    <div class="mb-6 flex items-center justify-between gap-4">
     <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'Tüm haberler' : categoryFilter || 'Kategorisiz')}</h2>
     {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
@@ -238,7 +279,7 @@
     <div class="reader-settings"><button disabled={loadingContent} onclick={loadFullText}>{loadingContent ? 'Metin indiriliyor…' : active.contentText && fullText ? 'Özeti göster' : active.contentText ? 'Tam metni göster' : 'Tam metni indir'}</button><label>Yazı <select bind:value={readerSize} onchange={saveReader}>{#each [15,17,19,21] as size}<option value={size}>{size}px</option>{/each}</select></label><label>Genişlik <select bind:value={readerWidth} onchange={saveReader}><option value={600}>Dar</option><option value={760}>Orta</option><option value={920}>Geniş</option></select></label></div>
     <div class="mb-4 flex flex-wrap gap-4 text-sm text-accent"><button onclick={() => active && setRead(active,!active.isRead)}>{active.isRead ? 'Okunmadı işaretle' : 'Okundu işaretle'}</button><button onclick={() => active && setSaved(active)}>{active.saved ? 'Sonra oku listesinden çıkar' : 'Sonra oku'}</button></div>
     <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}; --reader-size:${readerSize}px; max-width:${readerWidth}px`} class="reading-article">
-     <button class="mb-5 text-sm text-accent" onclick={() => active=null}>← Haberlere dön</button>
+     <button class="mb-5 text-sm text-accent" onclick={backToList}>← Haberlere dön</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
      <p class="mb-5 text-xs text-muted">{active.published}</p>
      <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
