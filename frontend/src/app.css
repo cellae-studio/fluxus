@@ -1,19 +1,30 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
+@plugin 'daisyui' {
+ themes: false;
+ prefix: du-;
+ include: button, input, select, textarea, badge, tooltip, tab, dropdown, divider, menu, skeleton, toggle, card, kbd;
+ logs: false;
+}
 
 /* Fluxus logo: cream #f5ebdb and blue #355f8d. */
 :root {
  color-scheme: light;
- --canvas: #f5ebdb;
- --surface: #fffaf2;
- --ink: #263f59;
- --muted: #647487;
- --line: #d9d1c5;
+ --canvas: #f8f9fb;
+ --sidebar: #f0f2f5;
+ --elevated: #ffffff;
+ --cream: #f5ebdb;
+ --subtle: #8a95a5;
+ --success: #2d8663;
+ --surface: #ffffff;
+ --ink: #192432;
+ --muted: #637184;
+ --line: #e3e7ed;
  --accent: #355f8d;
  --on-accent: #fffaf2;
- --selected: #dfe6e9;
- --hover: #ece6dc;
+ --selected: #e6edf6;
+ --hover: #edf0f5;
  --danger: #9d3434;
  --danger-surface: #fce9e2;
  --danger-line: #e6b9ad;
@@ -24,15 +35,19 @@
 }
 :root[data-theme='dark'] {
  color-scheme: dark;
- --canvas: #111c29;
- --surface: #192838;
- --ink: #f5ebdb;
- --muted: #a8b8c8;
- --line: #33465a;
- --accent: #9fc4ec;
+ --canvas: #11151c;
+ --sidebar: #0e1218;
+ --elevated: #202630;
+ --subtle: #657286;
+ --success: #83c8ac;
+ --surface: #191f28;
+ --ink: #eeeae3;
+ --muted: #98a4b5;
+ --line: #282f3a;
+ --accent: #9dbde5;
  --on-accent: #152c43;
- --selected: #2c4560;
- --hover: #23364a;
+ --selected: #243346;
+ --hover: #202732;
  --danger: #ffb5ab;
  --danger-surface: #3b242b;
  --danger-line: #71424a;
@@ -40,6 +55,20 @@
  --halo: #355f8d30;
  --orbit: #9fc4ec30;
  --shadow: #00000050;
+}
+/* DaisyUI semantic colors follow the same light/dark tokens as the reader. */
+:root {
+ --color-base-100: var(--surface); --color-base-200: var(--canvas); --color-base-300: var(--line); --color-base-content: var(--ink);
+ --color-primary: var(--accent); --color-primary-content: var(--on-accent);
+ --color-secondary: var(--selected); --color-secondary-content: var(--ink);
+ --color-accent: var(--accent); --color-accent-content: var(--on-accent);
+ --color-neutral: var(--ink); --color-neutral-content: var(--canvas);
+ --color-info: var(--accent); --color-info-content: var(--on-accent);
+ --color-success: var(--success); --color-success-content: var(--canvas);
+ --color-warning: #b5823d; --color-warning-content: #fff;
+ --color-error: var(--danger); --color-error-content: var(--canvas);
+ --radius-selector: .5rem; --radius-field: .5rem; --radius-box: 1rem;
+ --size-selector: .25rem; --size-field: .25rem; --border: 1px; --depth: 0; --noise: 0;
 }
 @theme inline {
  --color-canvas: var(--canvas);
@@ -58,7 +87,10 @@
 @layer base {
  * { border-color: var(--line); }
  html, body { background: var(--canvas); color: var(--ink); }
- body { margin: 0; }
+ body { margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss01'; }
+ button:not(:disabled),summary { cursor:pointer; }
+ button:disabled { cursor:default; }
+ * { scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
  ::selection { background: var(--selected); color: var(--ink); }
  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
  input::placeholder { color: var(--muted); opacity: .8; }
@@ -76,4 +108,14 @@
   button, a, input, select, .reader-card { transition: none; }
   button:not(:disabled):active { translate: none; }
  }
+}
+
+@layer components {
+ .du-btn { font-weight:550; letter-spacing:-.015em; box-shadow:none; }
+ .du-btn-sm { font-size:11px; }
+ .du-btn-ghost { color:var(--muted); }
+ .du-btn-ghost:hover { color:var(--ink); }
+ .du-input,.du-select,.du-textarea { font-size:12px; background:var(--canvas); }
+ .du-badge { font-size:10px; font-weight:500; }
+ .du-kbd { font-family:inherit; font-size:10px; min-height:20px; border-color:var(--line); background:var(--surface); color:var(--muted); }
 }
