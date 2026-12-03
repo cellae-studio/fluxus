@@ -14,7 +14,7 @@ func migrateLibrary(ctx context.Context, db *sql.DB) error {
 		columns map[string]string
 	}{
 		{"feeds", map[string]string{"icon_url": "TEXT NOT NULL DEFAULT ''", "last_new_article": "TEXT NOT NULL DEFAULT ''", "paused": "INTEGER NOT NULL DEFAULT 0", "last_success": "TEXT NOT NULL DEFAULT ''", "error_count": "INTEGER NOT NULL DEFAULT 0", "next_retry": "TEXT NOT NULL DEFAULT ''", "custom_title": "TEXT NOT NULL DEFAULT ''", "last_checked": "TEXT NOT NULL DEFAULT ''", "last_error": "TEXT NOT NULL DEFAULT ''"}},
-		{"articles", map[string]string{"author": "TEXT NOT NULL DEFAULT ''", "image_url": "TEXT NOT NULL DEFAULT ''", "media_url": "TEXT NOT NULL DEFAULT ''", "media_type": "TEXT NOT NULL DEFAULT 'article'", "duration": "TEXT NOT NULL DEFAULT ''", "canonical_key": "TEXT NOT NULL DEFAULT ''", "last_opened": "TEXT NOT NULL DEFAULT ''", "progress": "REAL NOT NULL DEFAULT 0", "is_read": "INTEGER NOT NULL DEFAULT 0", "saved": "INTEGER NOT NULL DEFAULT 0", "content_text": "TEXT NOT NULL DEFAULT ''"}},
+		{"articles", map[string]string{"content_markup": "TEXT NOT NULL DEFAULT ''", "author": "TEXT NOT NULL DEFAULT ''", "image_url": "TEXT NOT NULL DEFAULT ''", "media_url": "TEXT NOT NULL DEFAULT ''", "media_type": "TEXT NOT NULL DEFAULT 'article'", "duration": "TEXT NOT NULL DEFAULT ''", "canonical_key": "TEXT NOT NULL DEFAULT ''", "last_opened": "TEXT NOT NULL DEFAULT ''", "progress": "REAL NOT NULL DEFAULT 0", "is_read": "INTEGER NOT NULL DEFAULT 0", "saved": "INTEGER NOT NULL DEFAULT 0", "content_text": "TEXT NOT NULL DEFAULT ''"}},
 	} {
 		rows, err := db.QueryContext(ctx, "PRAGMA table_info("+table.name+")")
 		if err != nil {
@@ -76,14 +76,14 @@ func (s *DatabaseService) MarkFeedRead(id int64) error {
 	return s.MarkLibraryRead(id, nil)
 }
 
-const articleColumns = `a.id,a.feed_id,a.title,a.url,a.summary,a.published,a.is_read,a.saved,a.content_text,a.canonical_key,a.last_opened,a.progress,a.author,a.image_url,a.media_url,a.media_type,a.duration`
+const articleColumns = `a.id,a.feed_id,a.title,a.url,a.summary,a.published,a.is_read,a.saved,a.content_text,a.canonical_key,a.last_opened,a.progress,a.author,a.image_url,a.media_url,a.media_type,a.duration,a.content_markup`
 
 func readArticles(rows *sql.Rows) ([]Article, error) {
 	defer rows.Close()
 	result := []Article{}
 	for rows.Next() {
 		var a Article
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Author, &a.ImageURL, &a.MediaURL, &a.MediaType, &a.Duration); err != nil {
+		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Author, &a.ImageURL, &a.MediaURL, &a.MediaType, &a.Duration, &a.ContentMarkup); err != nil {
 			return nil, err
 		}
 		result = append(result, a)

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// FetchArticlePage returns markup for inert, text-only extraction in the WebView.
+// FetchArticlePage returns markup for inert, allowlisted content extraction in the WebView.
 // Scripts or remote markup are never mounted into the application document.
 func (s *DatabaseService) FetchArticlePage(id int64) (string, error) {
 	if s.db == nil {
@@ -58,5 +58,18 @@ func (s *DatabaseService) SaveArticleContent(id int64, text string) error {
 		return errors.New("article text is empty or too long")
 	}
 	result, err := s.db.Exec("UPDATE articles SET content_text=? WHERE id=?", text, id)
+	return changed(result, err)
+}
+
+// Markup is stored as inert cache data and sanitized into a typed tree on every render.
+func (s *DatabaseService) SaveArticleRichContent(id int64, text, markup string) error {
+	if s.db == nil {
+		return errors.New("database is not initialized")
+	}
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > 1<<20 || len(markup) > 2<<20 {
+		return errors.New("article content is empty or too long")
+	}
+	result, err := s.db.Exec("UPDATE articles SET content_text=?,content_markup=? WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))", text, markup, id, id)
 	return changed(result, err)
 }

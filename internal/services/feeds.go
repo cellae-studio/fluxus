@@ -28,23 +28,24 @@ type Feed struct {
 	Title          string `json:"title"`
 }
 type Article struct {
-	Author       string  `json:"author"`
-	ImageURL     string  `json:"imageUrl"`
-	MediaURL     string  `json:"mediaUrl"`
-	MediaType    string  `json:"mediaType"`
-	Duration     string  `json:"duration"`
-	CanonicalKey string  `json:"canonicalKey"`
-	LastOpened   string  `json:"lastOpened"`
-	Progress     float64 `json:"progress"`
-	IsRead       bool    `json:"isRead"`
-	Saved        bool    `json:"saved"`
-	ContentText  string  `json:"contentText"`
-	ID           int64   `json:"id"`
-	FeedID       int64   `json:"feedId"`
-	Title        string  `json:"title"`
-	URL          string  `json:"url"`
-	Summary      string  `json:"summary"`
-	Published    string  `json:"published"`
+	ContentMarkup string  `json:"contentMarkup"`
+	Author        string  `json:"author"`
+	ImageURL      string  `json:"imageUrl"`
+	MediaURL      string  `json:"mediaUrl"`
+	MediaType     string  `json:"mediaType"`
+	Duration      string  `json:"duration"`
+	CanonicalKey  string  `json:"canonicalKey"`
+	LastOpened    string  `json:"lastOpened"`
+	Progress      float64 `json:"progress"`
+	IsRead        bool    `json:"isRead"`
+	Saved         bool    `json:"saved"`
+	ContentText   string  `json:"contentText"`
+	ID            int64   `json:"id"`
+	FeedID        int64   `json:"feedId"`
+	Title         string  `json:"title"`
+	URL           string  `json:"url"`
+	Summary       string  `json:"summary"`
+	Published     string  `json:"published"`
 }
 
 type feedDocument struct {
@@ -261,8 +262,8 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 				return Feed{}, err
 			}
 			// A newly discovered copy belongs to the existing logical article.
-			if _, err = tx.ExecContext(ctx, `UPDATE articles SET (is_read,saved,progress,content_text,last_opened)=(
- SELECT is_read,saved,progress,content_text,last_opened FROM articles source
+			if _, err = tx.ExecContext(ctx, `UPDATE articles SET (is_read,saved,progress,content_text,content_markup,last_opened)=(
+ SELECT is_read,saved,progress,content_text,content_markup,last_opened FROM articles source
  WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id
  ORDER BY source.last_opened DESC,source.id DESC LIMIT 1)
  WHERE id=? AND canonical_key!='' AND EXISTS(SELECT 1 FROM articles source WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id)`, articleID); err != nil {

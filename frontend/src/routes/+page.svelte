@@ -1,6 +1,7 @@
 <script lang="ts">
  import { onMount, tick } from 'svelte';
- import { extractArticle } from '#lib/reader/extract.js';
+ import { richArticle } from '#lib/reader/rich.js';
+ import RichReader from '#lib/components/RichReader.svelte';
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
  import SubscriptionTools from '#lib/components/SubscriptionTools.svelte';
@@ -52,10 +53,10 @@
   try {
    const markup=await DatabaseService.FetchArticlePage(article.id);
    if(!readerSession.current(session)) return;
-   const text=extractArticle(markup);
-   await readerSession.write(session,()=>DatabaseService.SaveArticleContent(article.id,text));
+   const content=richArticle(markup,article.url,true);
+   await readerSession.write(session,()=>DatabaseService.SaveArticleRichContent(article.id,content.text,content.markup));
    if(!readerSession.current(session)) return;
-   await patchArticle(article.id,{contentText:text}); if(active?.id===article.id) fullText=true;
+   await patchArticle(article.id,{contentText:content.text,contentMarkup:content.markup}); if(active?.id===article.id) fullText=true;
   } catch(e) { if(readerSession.current(session)&&active?.id===article.id) error=String(e); } finally {if(readerSession.current(session)) loadingContent=false;}
  }
  let libraryMode = $state('all');
@@ -363,7 +364,7 @@
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
      <p class="mb-5 text-xs text-muted">{active.author ? active.author+' · ' : ''}{active.published}{active.duration ? ' · '+active.duration : ''}</p>
      <MediaPlayer article={active} />
-     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'No summary available for this article.'}</p>
+     <RichReader markup={fullText&&active.contentText?active.contentMarkup:active.summary} text={fullText?active.contentText:''} base={active.url}/>
      {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Read at source ↗</a>{/if}
     </article>
      {/key}{:else}<div class="reader-empty"><span aria-hidden="true">◫</span><h2>Select something to read</h2><p>Your list stays here while you read.<br />Use J and K to move between entries.</p></div>{/if}
@@ -429,7 +430,7 @@
 <style>
  .workspace-options{margin-bottom:18px;}.workspace-options>summary{font-size:11px;color:var(--muted);cursor:pointer;padding:5px 0;}.workspace-options .category-toolbar{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:8px;}
  .source-divider{height:100%;}.reader-layout .workspace{padding:18px 20px 0;display:flex;flex-direction:column;min-height:0;}.reader-layout .content-views{margin-bottom:14px;gap:1px;}.reader-layout .content-views button{padding:7px 9px;font-size:11px;}.reader-layout .content-views label{display:none;}
- .reader-layout .view-stage{flex:1;min-height:0;}.reader-split.reader-collapsed{grid-template-columns:minmax(0,1fr);}.reader-split{height:100%;min-height:0;display:grid;grid-template-columns:var(--list-width) 6px minmax(0,1fr);}.library-pane{overflow:auto;min-width:0;padding:4px 16px 30px 0;}.library-pane .library-search{gap:8px;}.library-pane h2{font-size:15px;}.reader-pane{overflow:auto;min-width:0;padding:4px 18px 30px;scrollbar-gutter:stable;}.reader-empty{display:grid;place-content:center;text-align:center;min-height:300px;height:80%;color:var(--muted);}.reader-empty>span{font-size:36px;color:var(--accent);opacity:.4;margin-bottom:18px;}.reader-empty h2{font-size:16px;font-weight:500;color:var(--ink);}.reader-empty p{font-size:12px;line-height:1.8;margin-top:12px;}.reader-preferences{margin-bottom:14px;font-size:11px;color:var(--muted);}.reader-preferences summary{cursor:pointer;}.reader-preferences .reader-settings{margin:14px 0;gap:12px;}.reader-pane .reading-article{border:0;padding:0;background:transparent;}.reader-pane .reading-article h3{font-size:clamp(24px,2.7vw,36px);}.reader-pane .reading-article p.whitespace-pre-wrap{font-size:var(--reader-size,17px);line-height:1.85;}
+ .reader-layout .view-stage{flex:1;min-height:0;}.reader-split.reader-collapsed{grid-template-columns:minmax(0,1fr);}.reader-split{height:100%;min-height:0;display:grid;grid-template-columns:var(--list-width) 6px minmax(0,1fr);}.library-pane{overflow:auto;min-width:0;padding:4px 16px 30px 0;}.library-pane .library-search{gap:8px;}.library-pane h2{font-size:15px;}.reader-pane{overflow:auto;min-width:0;padding:4px 18px 30px;scrollbar-gutter:stable;}.reader-empty{display:grid;place-content:center;text-align:center;min-height:300px;height:80%;color:var(--muted);}.reader-empty>span{font-size:36px;color:var(--accent);opacity:.4;margin-bottom:18px;}.reader-empty h2{font-size:16px;font-weight:500;color:var(--ink);}.reader-empty p{font-size:12px;line-height:1.8;margin-top:12px;}.reader-preferences{margin-bottom:14px;font-size:11px;color:var(--muted);}.reader-preferences summary{cursor:pointer;}.reader-preferences .reader-settings{margin:14px 0;gap:12px;}.reader-pane .reading-article{border:0;padding:0;background:transparent;}.reader-pane .reading-article h3{font-size:clamp(24px,2.7vw,36px);}
 
  .content-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 26px;padding-bottom:16px;border-bottom:1px solid var(--line);}.content-views button{font-size:12px;padding:8px 14px;border-radius:8px;color:var(--muted);}.content-views button.chosen{background:var(--selected);color:var(--accent);}.content-views label{display:flex;gap:8px;align-items:center;margin-left:auto;font-size:11px;color:var(--muted);}.content-views input{border-radius:4px;background:var(--surface);color:var(--accent);border-color:var(--line);}
 
@@ -458,7 +459,6 @@
 
  .reading-article { max-width:760px; margin:auto; padding:36px; border:1px solid var(--line); border-radius:6px 24px 6px 6px; background:var(--surface); }
  .reading-article h3 { font-family:Georgia,'Times New Roman',serif; font-size:clamp(28px,3vw,40px); line-height:1.2; font-weight:400; letter-spacing:-.035em; }
- .reading-article p.whitespace-pre-wrap { font-size:var(--reader-size,17px); line-height:1.9; color:var(--ink); }
  @media(max-width:640px) { .reading-article { padding:24px; } }
 
  .app-header { display:flex; align-items:center; gap:48px; padding:46px 40px 18px; border-bottom:1px solid var(--line); }

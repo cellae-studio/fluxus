@@ -69,7 +69,7 @@ export function ExportOPMLFile(): $CancellablePromise<boolean> {
 }
 
 /**
- * FetchArticlePage returns markup for inert, text-only extraction in the WebView.
+ * FetchArticlePage returns markup for inert, allowlisted content extraction in the WebView.
  * Scripts or remote markup are never mounted into the application document.
  */
 export function FetchArticlePage(id: number): $CancellablePromise<string> {
@@ -162,6 +162,13 @@ export function RestoreBackup(content: string, confirmed: boolean): $Cancellable
 
 export function SaveArticleContent(id: number, text: string): $CancellablePromise<void> {
     return $Call.ByID(2272456631, id, text);
+}
+
+/**
+ * Markup is stored as inert cache data and sanitized into a typed tree on every render.
+ */
+export function SaveArticleRichContent(id: number, text: string, markup: string): $CancellablePromise<void> {
+    return $Call.ByID(1028508609, id, text, markup);
 }
 
 export function SaveNotificationRule(rule: $models.NotificationRule): $CancellablePromise<void> {
