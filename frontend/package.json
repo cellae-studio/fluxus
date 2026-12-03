@@ -17,7 +17,8 @@
     "build:dev": "vite build --minify false --mode development",
     "predev": "node ../scripts/sync-branding.mjs",
     "prebuild": "node ../scripts/sync-branding.mjs",
-    "prebuild:dev": "node ../scripts/sync-branding.mjs"
+    "prebuild:dev": "node ../scripts/sync-branding.mjs",
+    "test": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",

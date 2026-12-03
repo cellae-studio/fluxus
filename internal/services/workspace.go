@@ -23,6 +23,9 @@ type SavedView struct {
 }
 
 func migrateWorkspace(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS articles_canonical ON articles(canonical_key)"); err != nil {
+		return err
+	}
 	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS saved_views(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,feed_id INTEGER NOT NULL DEFAULT 0,category TEXT,mode TEXT NOT NULL,query TEXT NOT NULL,deduplicate INTEGER NOT NULL DEFAULT 1);
  CREATE TABLE IF NOT EXISTS notification_rules(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,feed_id INTEGER NOT NULL DEFAULT 0,keyword TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
  CREATE TABLE IF NOT EXISTS notification_queue(id INTEGER PRIMARY KEY,article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,rule_name TEXT NOT NULL,created_at TEXT NOT NULL);`)
@@ -58,6 +61,16 @@ func migrateWorkspace(ctx context.Context, db *sql.DB) error {
 	defer tx.Rollback()
 	for _, a := range old {
 		if _, err = tx.ExecContext(ctx, "UPDATE articles SET canonical_key=? WHERE id=?", canonicalArticleKey(a.address, a.feedID, a.identity), a.id); err != nil {
+			return err
+		}
+	}
+	// Existing libraries may already contain read/saved copies before keys existed.
+	// Preserve either flag when selecting a representative from the old records.
+	if len(old) > 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE articles SET
+ is_read=(SELECT MAX(other.is_read) FROM articles other WHERE other.canonical_key=articles.canonical_key),
+ saved=(SELECT MAX(other.saved) FROM articles other WHERE other.canonical_key=articles.canonical_key)
+ WHERE canonical_key!=''`); err != nil {
 			return err
 		}
 	}

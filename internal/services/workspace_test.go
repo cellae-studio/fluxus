@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -244,5 +245,31 @@ func TestLateCanonicalCopyAndBulkRead(t *testing.T) {
 				t.Fatalf("unrelated empty key marked: %v %v", read, err)
 			}
 		})
+	}
+}
+
+func TestLegacyCopiesKeepReadAndSavedOnMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE feeds(id INTEGER PRIMARY KEY,url TEXT NOT NULL UNIQUE,title TEXT NOT NULL);
+ INSERT INTO feeds(id,url,title) VALUES(1,'https://example.com/a','A'),(2,'https://example.com/b','B');
+ CREATE TABLE articles(id INTEGER PRIMARY KEY,feed_id INTEGER NOT NULL REFERENCES feeds(id),identity TEXT NOT NULL,title TEXT NOT NULL,url TEXT NOT NULL,summary TEXT NOT NULL,published TEXT NOT NULL,is_read INTEGER NOT NULL DEFAULT 0,saved INTEGER NOT NULL DEFAULT 0,UNIQUE(feed_id,identity));
+ INSERT INTO articles(feed_id,identity,title,url,summary,published,is_read,saved) VALUES(1,'a','A','https://example.com/story','','',1,1),(2,'b','B','https://example.com/story','','',0,0);`)
+	if err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	db.Close()
+	s := &DatabaseService{path: path}
+	if err = s.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	defer s.ServiceShutdown()
+	articles, err := s.LibraryView(0, nil, "all", "", 0, true)
+	if err != nil || len(articles) != 1 || !articles[0].IsRead || !articles[0].Saved {
+		t.Fatalf("legacy state lost: %+v %v", articles, err)
 	}
 }
