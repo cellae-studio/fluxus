@@ -307,7 +307,7 @@
     <article use:readingPosition={{id:active.id,progress:active.progress}} style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}; --reader-size:${readerSize}px; max-width:${readerWidth}px`} class="reading-article">
      <button class="mb-5 text-sm text-accent" onclick={backToList}>← Back to articles</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
-     <p class="mb-5 text-xs text-muted">{active.published}</p>
+     <p class="mb-5 text-xs text-muted">{active.author ? active.author+' · ' : ''}{active.published}{active.duration ? ' · '+active.duration : ''}</p>
      <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'No summary available for this article.'}</p>
      {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Read at source ↗</a>{/if}
     </article>

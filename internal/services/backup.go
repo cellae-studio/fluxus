@@ -51,13 +51,13 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 		return result, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query("SELECT id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article FROM feeds ORDER BY id")
+	rows, err := tx.Query("SELECT id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url FROM feeds ORDER BY id")
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var f backupFeed
-		if err = rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.CustomTitle, &f.LastNewArticle); err != nil {
+		if err = rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.CustomTitle, &f.LastNewArticle, &f.IconURL); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -74,7 +74,7 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	}
 	for rows.Next() {
 		var a backupArticle
-		if err = rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Identity); err != nil {
+		if err = rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Author, &a.ImageURL, &a.MediaURL, &a.MediaType, &a.Duration, &a.Identity); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -153,6 +153,9 @@ func parseBackup(content string) (readerBackup, error) {
 		if utf8.RuneCountInString(f.CustomTitle) > 160 {
 			return backup, errors.New("backup contains a feed title that is too long")
 		}
+		if f.IconURL != "" && mediaURL(&url.URL{}, f.IconURL) == "" {
+			return backup, errors.New("backup contains an invalid feed icon URL")
+		}
 		feeds[f.ID] = true
 		urls[f.URL] = true
 	}
@@ -168,6 +171,14 @@ func parseBackup(content string) (readerBackup, error) {
 			if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 				return backup, errors.New("backup contains an invalid article URL")
 			}
+		}
+		for _, address := range []string{a.ImageURL, a.MediaURL} {
+			if address != "" && mediaURL(&url.URL{}, address) == "" {
+				return backup, errors.New("backup contains an invalid media URL")
+			}
+		}
+		if a.MediaType != "" && a.MediaType != "article" && a.MediaType != "image" && a.MediaType != "video" && a.MediaType != "audio" {
+			return backup, errors.New("backup contains an invalid media type")
 		}
 		articles[a.ID] = true
 		identities[key] = true
@@ -232,13 +243,13 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		return err
 	}
 	for _, f := range b.Feeds {
-		_, err = tx.Exec("INSERT INTO feeds(id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", f.ID, f.URL, f.Title, f.Category, f.LastChecked, f.LastError, f.Paused, f.LastSuccess, f.ErrorCount, f.NextRetry, f.CustomTitle, f.LastNewArticle)
+		_, err = tx.Exec("INSERT INTO feeds(id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", f.ID, f.URL, f.Title, f.Category, f.LastChecked, f.LastError, f.Paused, f.LastSuccess, f.ErrorCount, f.NextRetry, f.CustomTitle, f.LastNewArticle, f.IconURL)
 		if err != nil {
 			return err
 		}
 	}
 	for _, a := range b.Articles {
-		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Identity)
+		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,author,image_url,media_url,media_type,duration,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Author, a.ImageURL, a.MediaURL, first(a.MediaType, "article"), a.Duration, a.Identity)
 		if err != nil {
 			return err
 		}

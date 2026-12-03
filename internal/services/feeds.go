@@ -14,6 +14,7 @@ import (
 )
 
 type Feed struct {
+	IconURL        string `json:"iconUrl"`
 	LastNewArticle string `json:"lastNewArticle"`
 	Paused         bool   `json:"paused"`
 	LastSuccess    string `json:"lastSuccess"`
@@ -27,6 +28,11 @@ type Feed struct {
 	Title          string `json:"title"`
 }
 type Article struct {
+	Author       string  `json:"author"`
+	ImageURL     string  `json:"imageUrl"`
+	MediaURL     string  `json:"mediaUrl"`
+	MediaType    string  `json:"mediaType"`
+	Duration     string  `json:"duration"`
 	CanonicalKey string  `json:"canonicalKey"`
 	LastOpened   string  `json:"lastOpened"`
 	Progress     float64 `json:"progress"`
@@ -44,19 +50,33 @@ type Article struct {
 type feedDocument struct {
 	XMLName xml.Name
 	Channel struct {
+		Image struct {
+			URL string `xml:"url"`
+		} `xml:"image"`
 		Title string     `xml:"title"`
 		Items []feedItem `xml:"item"`
 	} `xml:"channel"`
+	Icon    string     `xml:"icon"`
+	Logo    string     `xml:"logo"`
 	Title   string     `xml:"title"`
 	Entries []feedItem `xml:"entry"`
 }
 type feedItem struct {
-	Title string `xml:"title"`
+	Author        feedAuthor      `xml:"author"`
+	Creator       string          `xml:"creator"`
+	MediaContents []mediaResource `xml:"http://search.yahoo.com/mrss/ content"`
+	Thumbnails    []mediaResource `xml:"http://search.yahoo.com/mrss/ thumbnail"`
+	MediaGroup    mediaGroup      `xml:"http://search.yahoo.com/mrss/ group"`
+	Enclosures    []mediaResource `xml:"enclosure"`
+	Duration      string          `xml:"http://www.itunes.com/dtds/podcast-1.0.dtd duration"`
+	Encoded       string          `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	Title         string          `xml:"title"`
 
 	Links []struct {
 		Text string `xml:",chardata"`
 		Href string `xml:"href,attr"`
 		Rel  string `xml:"rel,attr"`
+		Type string `xml:"type,attr"`
 	} `xml:"link"`
 	GUID        string `xml:"guid"`
 	ID          string `xml:"id"`
@@ -94,7 +114,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error,paused,last_success,error_count,next_retry,last_new_article FROM feeds ORDER BY title, id")
+	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error,paused,last_success,error_count,next_retry,last_new_article,icon_url FROM feeds ORDER BY title, id")
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +122,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	feeds := []Feed{}
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.LastNewArticle); err != nil {
+		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.LastNewArticle, &f.IconURL); err != nil {
 			return nil, err
 		}
 		feeds = append(feeds, f)
@@ -206,6 +226,10 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		}
 		f.Category = *category
 	}
+	icon := mediaURL(response.Request.URL, first(doc.Channel.Image.URL, doc.Icon, doc.Logo))
+	if _, err = tx.ExecContext(ctx, "UPDATE feeds SET icon_url=? WHERE id=?", icon, f.ID); err != nil {
+		return Feed{}, err
+	}
 	newArticles := 0
 	for _, item := range items {
 		link := ""
@@ -224,8 +248,9 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM articles WHERE feed_id=? AND identity=?", f.ID, identity).Scan(&existing); err != nil {
 			return Feed{}, err
 		}
-		summary := first(item.Description, item.Summary, item.Content)
-		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published,canonical_key) VALUES(?,?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published,canonical_key=excluded.canonical_key`, f.ID, identity, first(item.Title, "Untitled"), link, summary, first(item.Date, item.Published, item.Updated), canonicalArticleKey(link, f.ID, identity))
+		summary := first(item.Encoded, item.Description, item.Summary, item.Content)
+		media := extractMedia(item, response.Request.URL, link, summary)
+		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published,canonical_key,author,image_url,media_url,media_type,duration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published,canonical_key=excluded.canonical_key,author=excluded.author,image_url=excluded.image_url,media_url=excluded.media_url,media_type=excluded.media_type,duration=excluded.duration`, f.ID, identity, first(item.Title, "Untitled"), link, summary, first(item.Date, item.Published, item.Updated), canonicalArticleKey(link, f.ID, identity), media.Author, media.ImageURL, media.MediaURL, media.MediaType, media.Duration)
 		if err != nil {
 			return Feed{}, err
 		}
