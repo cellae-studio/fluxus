@@ -11,6 +11,7 @@
  import { readingPosition } from '#lib/reader/position.js';
  import { readerSession } from '#lib/reader/session.js';
  import CommandPalette from '#lib/components/CommandPalette.svelte';
+ import Discover from '#lib/components/Discover.svelte';
  import Dashboard from '#lib/components/Dashboard.svelte';
  import ThemeSelect from '#lib/components/ThemeSelect.svelte';
  import SplashScreen from '#lib/components/SplashScreen.svelte';
@@ -127,7 +128,7 @@
  let feedInput: HTMLInputElement | undefined = $state();
  let feeds: Feed[] = $state([]);
  let articles: Article[] = $state([]);
- let view: 'dashboard' | 'reader' = $state('dashboard');
+ let view: 'dashboard' | 'reader' | 'discover' = $state('dashboard');
  let latest: Article[] = $state([]);
  let stats: ReaderStats = $state({ totalArticles: 0, feedCounts: [] });
  let selected = $state(0);
@@ -137,9 +138,29 @@
  let error = $state('');
  let active: Article | null = $state(null);
  let readingQueue: Article[] = [];
- function goHome() { ++loadSequence; view='dashboard'; active=null; readingQueue=[]; }
+ async function goHome() {
+  const sequence=++loadSequence, scope=categoryFilter;
+  view='dashboard';active=null;readingQueue=[];error='';
+  const current=()=>sequence===loadSequence&&scope===categoryFilter&&view==='dashboard';
+  try{
+   const [items,counts]=await Promise.all([scope===null?DatabaseService.ListArticles(0):DatabaseService.ListCategoryArticles(scope),DatabaseService.Stats()]);
+   if(current()){latest=items??[];stats=counts;}
+  }catch(cause){if(current())error=String(cause);}
+ }
+ function goDiscover(){++loadSequence;view='discover';active=null;readingQueue=[];error='';}
+ async function followSource(url:string,category:string){
+  if(busy)return;busy=true;
+  try{
+   await DatabaseService.AddFeedWithCategory(url,category);
+   feeds=(await DatabaseService.ListFeeds())??[];
+   const sequence=loadSequence, scope=categoryFilter;
+   const [items,counts]=await Promise.all([scope===null?DatabaseService.ListArticles(0):DatabaseService.ListCategoryArticles(scope),DatabaseService.Stats()]);
+   if(sequence===loadSequence&&scope===categoryFilter){latest=items??[];stats=counts;}
+  }finally{busy=false;}
+ }
  function backToList() { active=null; readingQueue=[]; }
  async function moveArticle(delta:number) {
+  if(view==='discover')return;
   const queue=active && readingQueue.length?readingQueue:(view==='dashboard'?latest:articles);
   if(!queue.length)return;
   const current=active?queue.findIndex(a=>a.id===active?.id):-1;
@@ -149,6 +170,7 @@
  async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
  async function openMode(mode:string){libraryMode=mode;selected=0;await changeLibrary();}
  const commands=$derived.by(()=>[
+  {id:'discover',label:'Discover feeds',run:goDiscover},
   {id:'home',label:'Go to Reading desk',run:goHome},
   {id:'library',label:'Open all articles',run:()=>openMode('all')},
   {id:'unread',label:'Unread articles',run:()=>openMode('unread')},
@@ -275,7 +297,7 @@
 <main class="min-h-screen bg-canvas text-ink">
  <header class="app-header">
   <button class="brand-link" onclick={goHome} aria-label="Fluxus home"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
-  <nav aria-label="Primary navigation"><button class:current={view==='dashboard'} onclick={goHome}>Reading desk</button><button class:current={view==='reader'} onclick={() => choose(0)}>Library <span>{stats.totalArticles}</span></button></nav>
+  <nav aria-label="Primary navigation"><button class:current={view==='dashboard'} onclick={goHome}>Reading desk</button><button class:current={view==='reader'} onclick={() => choose(0)}>Library <span>{stats.totalArticles}</span></button><button class:current={view==='discover'} onclick={goDiscover}>Discover</button></nav>
   <div class="header-actions"><CommandPalette {commands} onerror={(cause)=>error=String(cause)} /><button class="new-source" aria-label="Add feed" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Add feed</span></button><ThemeSelect /></div>
  </header>
  <div class="app-body" class:reader-layout={view==='reader'} class:sources-hidden={!showSources} style={`--source-width:${sourceWidth}px;--list-width:${listWidth}px`}>
@@ -292,7 +314,7 @@
   <div class="source-divider"><PaneDivider bind:value={sourceWidth} min={160} max={Math.max(160,Math.min(320,viewportWidth-listWidth-410))} label="Resize feed sidebar" oncommit={savePanes}/></div>
   {/if}
   <section class="workspace">
-   <details class="workspace-options"><summary>Filter & organize</summary>
+   {#if view!=='discover'}<details class="workspace-options"><summary>Filter & organize</summary>
    <div class="category-toolbar">
     <label for="library-mode">Show</label><select id="library-mode" bind:value={libraryMode} onchange={changeLibrary}><option value="all">All articles</option><option value="unread">Unread</option><option value="saved">Read later</option><option value="history">History</option></select>
     <label for="auto-refresh">Refresh</label><select id="auto-refresh" bind:value={refreshMinutes} onchange={saveRefresh}><option value={0}>Manual</option><option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option></select>
@@ -308,10 +330,13 @@
    </div>
    </details>
    <div class="content-views" role="group" aria-label="Content view">{#if view==='reader'}<button aria-pressed={readerVisible} onclick={()=>{readerVisible=!readerVisible;savePanes();}}>Reader</button>{/if}{#if view==='reader'}<button aria-label="Toggle feed sidebar" aria-pressed={showSources} onclick={()=>{showSources=!showSources;savePanes();}}>☰</button>{/if}{#each [{id:'all',label:'All'},{id:'article',label:'Articles'},{id:'image',label:'Pictures'},{id:'video',label:'Videos'},{id:'audio',label:'Podcasts'}] as item}<button class:chosen={contentKind===item.id} aria-pressed={contentKind===item.id} onclick={()=>selectContent(item.id)}>{item.label}</button>{/each}<label><input type="checkbox" bind:checked={compact} onchange={saveLayout}/> Compact list</label></div>
+   {/if}
    {#if error}<p role="alert" class="mb-5 rounded-lg border border-danger-line bg-danger-surface p-3 text-sm text-danger">{error}</p>{/if}
    {#key `${view}-${selected}`}
    <div class="view-stage" use:enter={splashFinished}>
-   {#if view==='dashboard'}
+   {#if view==='discover'}
+    <Discover {feeds} {busy} onfollow={followSource}/>
+   {:else if view==='dashboard'}
     <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={(article)=>openArticle(article)} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
    {:else}
    <div class="reader-split" class:reader-collapsed={!readerVisible}>

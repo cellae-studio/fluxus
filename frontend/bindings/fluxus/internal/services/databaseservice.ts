@@ -145,6 +145,13 @@ export function PreviewBackup(content: string): $CancellablePromise<$models.Back
     return $Call.ByID(2912863665, content);
 }
 
+/**
+ * PreviewSource fetches an RSS/Atom document without changing subscriptions or reading state.
+ */
+export function PreviewSource(address: string): $CancellablePromise<$models.SourcePreview> {
+    return $Call.ByID(3297111126, address);
+}
+
 export function RequestNotificationPermission(): $CancellablePromise<boolean> {
     return $Call.ByID(2728151170);
 }

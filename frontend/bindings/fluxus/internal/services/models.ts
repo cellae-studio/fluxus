@@ -88,3 +88,10 @@ export interface SavedView {
     "query": string;
     "deduplicate": boolean;
 }
+
+export interface SourcePreview {
+    "url": string;
+    "title": string;
+    "iconUrl": string;
+    "articles": Article[] | null;
+}

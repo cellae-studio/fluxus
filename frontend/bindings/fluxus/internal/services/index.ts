@@ -18,5 +18,6 @@ export type {
     NotificationRule,
     OPMLSource,
     ReaderStats,
-    SavedView
+    SavedView,
+    SourcePreview
 } from "./models.js";
