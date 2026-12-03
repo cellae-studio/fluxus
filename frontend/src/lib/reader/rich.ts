@@ -35,3 +35,27 @@ export function richArticle(markup:string,base:string,extract=false):{nodes:Rich
  // Saved markup remains inert; every render rebuilds the allowlisted tree.
  return {nodes,markup:root.innerHTML,text};
 }
+
+// Map quotes over the full text stream so selections spanning inline elements
+// can be highlighted without modifying or injecting the remote document.
+export function highlightQuotes(nodes:RichNode[],quotes:string[]):RichNode[]{
+ if(!quotes.length)return nodes;
+ const blocks=new Set(['p','div','h1','h2','h3','h4','h5','h6','li','blockquote','pre','tr','td','th','br','figure']);
+ const padding=(tag:string)=>blocks.has(tag)?'\n':'';
+ const flatten=(items:RichNode[]):string=>items.map(node=>node.tag==='#text'?node.text??'':padding(node.tag)+flatten(node.children)+padding(node.tag)).join('');
+ const full=flatten(nodes),mapping:number[]=[];let normalized='',wasSpace=false;
+ for(let i=0;i<full.length;i++){const character=/\s/.test(full[i])?' ':full[i];if(character===' '&&wasSpace)continue;wasSpace=character===' ';normalized+=character;mapping.push(i);}
+ const ranges:[number,number][]=[];
+ for(const quote of new Set(quotes.filter(Boolean))){const needle=quote.replace(/\s+/g,' ').trim();if(!needle)continue;let start=0;for(let at=normalized.indexOf(needle,start);at>=0&&ranges.length<10000;at=normalized.indexOf(needle,start)){ranges.push([mapping[at],mapping[at+needle.length-1]+1]);start=at+needle.length;}}
+ ranges.sort((a,b)=>a[0]-b[0]);const merged:[number,number][]=[];
+ for(const range of ranges){const previous=merged.at(-1);if(previous&&range[0]<=previous[1])previous[1]=Math.max(previous[1],range[1]);else merged.push([...range]);}
+ let offset=0,rangeIndex=0;
+ function walk(items:RichNode[]):RichNode[]{return items.flatMap(node=>{
+  if(node.tag!=='#text'){offset+=padding(node.tag).length;const children=walk(node.children);offset+=padding(node.tag).length;return [{...node,children}];}
+  const text=node.text??'',begin=offset;offset+=text.length;let cursor=0;const result:RichNode[]=[];
+  while(rangeIndex<merged.length&&merged[rangeIndex][1]<=begin)rangeIndex++;
+  for(let i=rangeIndex;i<merged.length&&merged[i][0]<offset;i++){const [from,to]=merged[i];const start=Math.max(0,from-begin),end=Math.min(text.length,to-begin);if(start>=end)continue;if(start>cursor)result.push({tag:'#text',text:text.slice(cursor,start),children:[]});result.push({tag:'mark',children:[{tag:'#text',text:text.slice(start,end),children:[]}]});cursor=end;}
+  if(cursor<text.length)result.push({tag:'#text',text:text.slice(cursor),children:[]});return result;
+ });}
+ return walk(nodes);
+}

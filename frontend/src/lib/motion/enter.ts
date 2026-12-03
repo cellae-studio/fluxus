@@ -13,7 +13,7 @@ export const enter: Action<HTMLElement, boolean> = (node, enabled) => {
   const panels = Array.from(node.querySelectorAll<HTMLElement>('.intro, .metric, .panel'));
   const targets = panels.length ? panels : [node];
   animations = targets.map((element, index) => animate(element, {
-   opacity: [0, 1],
+   // Keep content visible when a background WebView suspends its animation timeline.
    transform: ['translateY(8px)', 'translateY(0px)']
   }, {
    duration: panels.length ? 0.38 : 0.22,

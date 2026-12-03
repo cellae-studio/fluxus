@@ -9,5 +9,6 @@
  {:else if node.tag==='br'}<br/>
  {:else if node.tag==='hr'}<hr/>
  {:else if node.tag==='a'}<a href={node.href||undefined} target="_blank" rel="noopener noreferrer"><RichNodes nodes={node.children} {query}/></a>
+ {:else if node.tag==='mark'}<mark class="saved-highlight"><RichNodes nodes={node.children} {query}/></mark>
  {:else if richTags.has(node.tag)}<svelte:element this={node.tag}><RichNodes nodes={node.children} {query}/></svelte:element>{/if}
 {/each}

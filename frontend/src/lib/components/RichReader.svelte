@@ -1,10 +1,10 @@
 <script lang="ts">
  import RichNodes from './RichNodes.svelte';
- import { richArticle } from '#lib/reader/rich.js';
+ import { richArticle, highlightQuotes } from '#lib/reader/rich.js';
  import { tick } from 'svelte';
- let {markup='',text='',base=''}:{markup?:string;text?:string;base?:string}=$props();
+ let {markup='',text='',base='',quotes=[]}:{markup?:string;text?:string;base?:string;quotes?:string[]}=$props();
  let query=$state(''),matchIndex=$state(0),matchCount=$state(0),body:HTMLDivElement|undefined=$state();
- const content=$derived(markup?richArticle(markup,base).nodes:[]);
+ const content=$derived(highlightQuotes(markup?richArticle(markup,base).nodes:[{tag:'#text',text,children:[]}],quotes));
  $effect(()=>{void query;void markup;void text;void content;void tick().then(()=>{const matches=body?.querySelectorAll('[data-find-match]');matchCount=matches?.length??0;matchIndex=0;matches?.forEach((node,i)=>node.classList.toggle('current-match',i===0));});});
  async function find(delta:number){await tick();const matches=body?.querySelectorAll('[data-find-match]');if(!matches?.length)return;matchIndex=(matchIndex+delta+matches.length)%matches.length;matches.forEach((node,i)=>node.classList.toggle('current-match',i===matchIndex));matches[matchIndex].scrollIntoView({block:'center',behavior:'smooth'});}
 </script>

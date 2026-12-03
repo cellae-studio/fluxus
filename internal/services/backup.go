@@ -26,19 +26,24 @@ type backupArticle struct {
 	Identity string `json:"identity"`
 }
 type readerBackup struct {
-	Version   int                `json:"version"`
-	CreatedAt string             `json:"createdAt"`
-	Feeds     []backupFeed       `json:"feeds"`
-	Articles  []backupArticle    `json:"articles"`
-	Views     []SavedView        `json:"views"`
-	Rules     []NotificationRule `json:"rules"`
+	Collections        []Collection       `json:"collections"`
+	CollectionArticles []collectionEntry  `json:"collectionArticles"`
+	Notes              []ArticleNote      `json:"notes"`
+	Version            int                `json:"version"`
+	CreatedAt          string             `json:"createdAt"`
+	Feeds              []backupFeed       `json:"feeds"`
+	Articles           []backupArticle    `json:"articles"`
+	Views              []SavedView        `json:"views"`
+	Rules              []NotificationRule `json:"rules"`
 }
 type BackupInfo struct {
-	CreatedAt string `json:"createdAt"`
-	Feeds     int    `json:"feeds"`
-	Articles  int    `json:"articles"`
-	Views     int    `json:"views"`
-	Rules     int    `json:"rules"`
+	Collections int    `json:"collections"`
+	Notes       int    `json:"notes"`
+	CreatedAt   string `json:"createdAt"`
+	Feeds       int    `json:"feeds"`
+	Articles    int    `json:"articles"`
+	Views       int    `json:"views"`
+	Rules       int    `json:"rules"`
 }
 
 func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
@@ -85,13 +90,13 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
-	rows, err = tx.Query("SELECT id,name,feed_id,category,mode,query,deduplicate,kind FROM saved_views ORDER BY id")
+	rows, err = tx.Query("SELECT id,name,feed_id,category,mode,query,deduplicate,kind,collection_id FROM saved_views ORDER BY id")
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var v SavedView
-		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate, &v.Kind); err != nil {
+		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate, &v.Kind, &v.CollectionID); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -119,6 +124,60 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
+	result.Collections = []Collection{}
+	result.CollectionArticles = []collectionEntry{}
+	result.Notes = []ArticleNote{}
+	rows, err = tx.Query("SELECT id,name FROM collections ORDER BY id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var c Collection
+		if err = rows.Scan(&c.ID, &c.Name); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Collections = append(result.Collections, c)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT collection_id,article_id FROM collection_articles ORDER BY collection_id,article_id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var entry collectionEntry
+		if err = rows.Scan(&entry.CollectionID, &entry.ArticleID); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.CollectionArticles = append(result.CollectionArticles, entry)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT id,article_id,quote,text,created_at FROM article_notes ORDER BY id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var n ArticleNote
+		if err = rows.Scan(&n.ID, &n.ArticleID, &n.Quote, &n.Text, &n.CreatedAt); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Notes = append(result.Notes, n)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
 }
 func parseBackup(content string) (readerBackup, error) {
@@ -136,6 +195,9 @@ func parseBackup(content string) (readerBackup, error) {
 	}
 	if backup.Version != 1 {
 		return backup, errors.New("unsupported backup version")
+	}
+	if len(backup.Collections) > 1000 || len(backup.Notes) > 200000 || len(backup.CollectionArticles) > 1000000 {
+		return backup, errors.New("backup notebook exceeds record limits")
 	}
 	if len(backup.Feeds) > 10000 || len(backup.Articles) > 200000 || len(backup.Views) > 1000 || len(backup.Rules) > 1000 {
 		return backup, errors.New("backup exceeds the maximum record count")
@@ -186,11 +248,40 @@ func parseBackup(content string) (readerBackup, error) {
 		articles[a.ID] = true
 		identities[key] = true
 	}
+	collections := map[int64]bool{}
+	collectionNames := map[string]bool{}
+	for _, c := range backup.Collections {
+		if c.ID <= 0 || collections[c.ID] || collectionNames[c.Name] || !validCollectionName(c.Name) {
+			return backup, errors.New("backup contains an invalid collection")
+		}
+		collections[c.ID] = true
+		collectionNames[c.Name] = true
+	}
+	entries := map[collectionEntry]bool{}
+	for _, e := range backup.CollectionArticles {
+		if !collections[e.CollectionID] || !articles[e.ArticleID] || entries[e] {
+			return backup, errors.New("backup contains an invalid collection entry")
+		}
+		entries[e] = true
+	}
+	notes := map[int64]bool{}
+	for _, n := range backup.Notes {
+		if n.ID <= 0 || notes[n.ID] || !articles[n.ArticleID] || !validNote(n.Quote, n.Text) {
+			return backup, errors.New("backup contains an invalid note")
+		}
+		if _, err := time.Parse(time.RFC3339, n.CreatedAt); err != nil {
+			return backup, errors.New("backup contains an invalid note date")
+		}
+		notes[n.ID] = true
+	}
 	views := map[int64]bool{}
 	names := map[string]bool{}
 	for _, v := range backup.Views {
 		if v.ID <= 0 || views[v.ID] || v.Name == "" || names[v.Name] || (v.FeedID != 0 && !feeds[v.FeedID]) || (v.Mode != "all" && v.Mode != "unread" && v.Mode != "saved" && v.Mode != "history") {
 			return backup, errors.New("backup contains an invalid saved view")
+		}
+		if v.CollectionID < 0 || (v.CollectionID > 0 && !collections[v.CollectionID]) {
+			return backup, errors.New("backup contains an invalid saved collection filter")
 		}
 		if v.Kind != "" && !validContentKind(v.Kind) {
 			return backup, errors.New("backup contains an invalid content kind")
@@ -225,7 +316,7 @@ func (s *DatabaseService) PreviewBackup(content string) (BackupInfo, error) {
 	if err != nil {
 		return BackupInfo{}, err
 	}
-	return BackupInfo{CreatedAt: b.CreatedAt, Feeds: len(b.Feeds), Articles: len(b.Articles), Views: len(b.Views), Rules: len(b.Rules)}, nil
+	return BackupInfo{Collections: len(b.Collections), Notes: len(b.Notes), CreatedAt: b.CreatedAt, Feeds: len(b.Feeds), Articles: len(b.Articles), Views: len(b.Views), Rules: len(b.Rules)}, nil
 }
 func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 	if s.db == nil {
@@ -245,7 +336,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+	if _, err = tx.Exec("DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
 	for _, f := range b.Feeds {
@@ -260,8 +351,23 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 			return err
 		}
 	}
+	for _, c := range b.Collections {
+		if _, err = tx.Exec("INSERT INTO collections(id,name) VALUES(?,?)", c.ID, c.Name); err != nil {
+			return err
+		}
+	}
+	for _, e := range b.CollectionArticles {
+		if _, err = tx.Exec("INSERT INTO collection_articles(collection_id,article_id) VALUES(?,?)", e.CollectionID, e.ArticleID); err != nil {
+			return err
+		}
+	}
+	for _, n := range b.Notes {
+		if _, err = tx.Exec("INSERT INTO article_notes(id,article_id,quote,text,created_at) VALUES(?,?,?,?,?)", n.ID, n.ArticleID, n.Quote, n.Text, n.CreatedAt); err != nil {
+			return err
+		}
+	}
 	for _, v := range b.Views {
-		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate,kind) VALUES(?,?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate, first(v.Kind, "all"))
+		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate,kind,collection_id) VALUES(?,?,?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate, first(v.Kind, "all"), v.CollectionID)
 		if err != nil {
 			return err
 		}

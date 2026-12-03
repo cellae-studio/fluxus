@@ -13,14 +13,15 @@ import (
 )
 
 type SavedView struct {
-	Kind        string  `json:"kind"`
-	ID          int64   `json:"id"`
-	Name        string  `json:"name"`
-	FeedID      int64   `json:"feedId"`
-	Category    *string `json:"category"`
-	Mode        string  `json:"mode"`
-	Query       string  `json:"query"`
-	Deduplicate bool    `json:"deduplicate"`
+	CollectionID int64   `json:"collectionId"`
+	Kind         string  `json:"kind"`
+	ID           int64   `json:"id"`
+	Name         string  `json:"name"`
+	FeedID       int64   `json:"feedId"`
+	Category     *string `json:"category"`
+	Mode         string  `json:"mode"`
+	Query        string  `json:"query"`
+	Deduplicate  bool    `json:"deduplicate"`
 }
 
 func migrateWorkspace(ctx context.Context, db *sql.DB) error {
@@ -34,6 +35,9 @@ func migrateWorkspace(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err = migrateViewKind(ctx, db); err != nil {
+		return err
+	}
+	if err = migrateNotebook(ctx, db); err != nil {
 		return err
 	}
 	rows, err := db.QueryContext(ctx, "SELECT id,feed_id,identity,url FROM articles WHERE canonical_key=''")
@@ -146,7 +150,7 @@ func (s *DatabaseService) ListSavedViews() ([]SavedView, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id,name,feed_id,category,mode,query,deduplicate,kind FROM saved_views ORDER BY name")
+	rows, err := s.db.Query("SELECT id,name,feed_id,category,mode,query,deduplicate,kind,collection_id FROM saved_views ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +158,7 @@ func (s *DatabaseService) ListSavedViews() ([]SavedView, error) {
 	result := []SavedView{}
 	for rows.Next() {
 		var v SavedView
-		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate, &v.Kind); err != nil {
+		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate, &v.Kind, &v.CollectionID); err != nil {
 			return nil, err
 		}
 		result = append(result, v)
@@ -170,6 +174,18 @@ func (s *DatabaseService) SaveView(view SavedView) error {
 	}
 	if !validContentKind(view.Kind) {
 		return errors.New("invalid content kind")
+	}
+	if view.CollectionID < 0 {
+		return errors.New("invalid collection")
+	}
+	if view.CollectionID > 0 {
+		var n int
+		if err := s.db.QueryRow("SELECT count(*) FROM collections WHERE id=?", view.CollectionID).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return errors.New("collection not found")
+		}
 	}
 	view.Name = strings.TrimSpace(view.Name)
 	if view.Name == "" || utf8.RuneCountInString(view.Name) > 80 || len(view.Query) > 500 || view.FeedID < 0 {
@@ -194,7 +210,7 @@ func (s *DatabaseService) SaveView(view SavedView) error {
 			return errors.New("feed for saved view not found")
 		}
 	}
-	_, err := s.db.Exec("INSERT INTO saved_views(name,feed_id,category,mode,query,deduplicate,kind) VALUES(?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET feed_id=excluded.feed_id,category=excluded.category,mode=excluded.mode,query=excluded.query,deduplicate=excluded.deduplicate,kind=excluded.kind", view.Name, view.FeedID, view.Category, view.Mode, view.Query, view.Deduplicate, view.Kind)
+	_, err := s.db.Exec("INSERT INTO saved_views(name,feed_id,category,mode,query,deduplicate,kind,collection_id) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET feed_id=excluded.feed_id,category=excluded.category,mode=excluded.mode,query=excluded.query,deduplicate=excluded.deduplicate,kind=excluded.kind,collection_id=excluded.collection_id", view.Name, view.FeedID, view.Category, view.Mode, view.Query, view.Deduplicate, view.Kind, view.CollectionID)
 	return err
 }
 func (s *DatabaseService) DeleteSavedView(id int64) error {

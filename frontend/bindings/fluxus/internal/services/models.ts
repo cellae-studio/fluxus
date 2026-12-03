@@ -22,12 +22,29 @@ export interface Article {
     "published": string;
 }
 
+export interface ArticleNote {
+    "id": number;
+    "articleId": number;
+    "quote": string;
+    "text": string;
+    "createdAt": string;
+}
+
 export interface BackupInfo {
+    "collections": number;
+    "notes": number;
     "createdAt": string;
     "feeds": number;
     "articles": number;
     "views": number;
     "rules": number;
+}
+
+export interface Collection {
+    "id": number;
+    "name": string;
+    "count": number;
+    "selected": boolean;
 }
 
 export interface DatabaseInfo {
@@ -80,6 +97,7 @@ export interface ReaderStats {
 }
 
 export interface SavedView {
+    "collectionId": number;
     "kind": string;
     "id": number;
     "name": string;

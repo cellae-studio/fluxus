@@ -1,7 +1,18 @@
 # fluxus
 
 Desktop RSS reader built with Wails 3.0.0, SvelteKit 3, Svelte 5, TypeScript, and Tailwind CSS 4.
-Includes the Go greeting service and time event from the official Svelte starter template.
+Read RSS and Atom subscriptions locally, with separate article, image, video, and podcast views.
+
+## Reading workspace
+
+- **Discover:** browse sources by category, discover feeds from a website or YouTube channel, and preview five recent entries before following.
+- **Library:** resize the source sidebar and article list, or turn off the reader pane for a magazine/compact view. Pane sizes and view preferences are remembered locally.
+- **Rich reader:** images, links, tables, lists, and code blocks are preserved. Fetch full content once to cache it locally; use Find in article to navigate literal matches. Remote scripts, frames, and attributes are excluded from rendering.
+- **Collections:** create a collection with the sidebar **+**, then select it under **Keep & annotate** in an article. An article can belong to several collections. Collection filters can be saved with other view settings.
+- **Notes and highlights:** select article text and choose **Save selected quote**, or write a personal note. Quotes highlight matching text in the current summary/full content; stored quotes remain available when source content changes. Notes can be edited or deleted.
+- **Backup:** full JSON backups include media metadata, cached rich content, collections, notes, reading state, saved views, and notification rules. Older backups without these newer fields are accepted.
+
+Content discovery and media availability depend on the publisher's RSS/Atom feed. Audio/video playback uses formats supported by the OS WebView. YouTube embeds load only after an explicit click. Subscriptions and annotations stay on this device; cloud sync and AI services are not configured.
 
 ## Development
 
@@ -42,7 +53,7 @@ The database is stored at `os.UserConfigDir()/fluxus/fluxus.db`:
 
 WAL mode, foreign key checks, and a 5-second busy timeout are enabled.
 The connection pool uses a single connection. App tables and queries can be added
-in `internal/services/database.go`; no application tables are created by default at startup.
+in `internal/services/`; migrations create and update reader tables at startup.
 
 To read connection info from Svelte inside Wails:
 
@@ -66,7 +77,7 @@ wails3 task build:docker CGO_ENABLED=1 GO_IMAGE=golang:bookworm RUNTIME_IMAGE=gc
 Database tests run in temporary directories and do not touch the real application file:
 
 ```sh
-CGO_ENABLED=1 go test ./...
+CGO_ENABLED=1 go test -tags sqlite_fts5 ./...
 ```
 
 [Driver documentation](https://github.com/mattn/go-sqlite3)

@@ -153,6 +153,16 @@ func (s *DatabaseService) BulkEditFeeds(ids []int64, category string, remove boo
 		if id <= 0 {
 			return errors.New("invalid feed")
 		}
+	}
+	if remove {
+		if err = preserveNotebookCopies(tx, ids); err != nil {
+			return err
+		}
+	}
+	for _, id := range ids {
+		if id <= 0 {
+			return errors.New("invalid feed")
+		}
 		var err error
 		if remove {
 			if _, err = tx.Exec("DELETE FROM notification_rules WHERE feed_id=?", id); err != nil {

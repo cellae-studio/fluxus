@@ -15,6 +15,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function AddArticleNote(articleID: number, quote: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(2182975878, articleID, quote, text);
+}
+
 /**
  * AddFeed also refreshes an existing subscription. Network work completes before a transaction starts.
  */
@@ -39,6 +43,18 @@ export function Article(id: number): $CancellablePromise<$models.Article> {
 
 export function BulkEditFeeds(ids: number[] | null, category: string, remove: boolean): $CancellablePromise<void> {
     return $Call.ByID(2223924930, ids, category, remove);
+}
+
+export function CreateCollection(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3872511309, name);
+}
+
+export function DeleteArticleNote(id: number): $CancellablePromise<void> {
+    return $Call.ByID(1499782704, id);
+}
+
+export function DeleteCollection(id: number): $CancellablePromise<void> {
+    return $Call.ByID(1189105894, id);
 }
 
 export function DeleteNotificationRule(id: number): $CancellablePromise<void> {
@@ -94,12 +110,20 @@ export function Library(feedID: number, category: string | null, mode: string, q
     return $Call.ByID(301066548, feedID, category, mode, query, offset);
 }
 
+export function LibraryCollection(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean, kind: string, collectionID: number): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(684311896, feedID, category, mode, query, offset, deduplicate, kind, collectionID);
+}
+
 export function LibraryMedia(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean, kind: string): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(861067928, feedID, category, mode, query, offset, deduplicate, kind);
 }
 
 export function LibraryView(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(3349358637, feedID, category, mode, query, offset, deduplicate);
+}
+
+export function ListArticleNotes(articleID: number): $CancellablePromise<$models.ArticleNote[] | null> {
+    return $Call.ByID(1154663414, articleID);
 }
 
 export function ListArticles(feedID: number): $CancellablePromise<$models.Article[] | null> {
@@ -113,6 +137,10 @@ export function ListCategoryArticles(category: string): $CancellablePromise<$mod
     return $Call.ByID(2204842978, category);
 }
 
+export function ListCollections(articleID: number): $CancellablePromise<$models.Collection[] | null> {
+    return $Call.ByID(2192290518, articleID);
+}
+
 export function ListFeeds(): $CancellablePromise<$models.Feed[] | null> {
     return $Call.ByID(3872968786);
 }
@@ -123,6 +151,10 @@ export function ListNotificationRules(): $CancellablePromise<$models.Notificatio
 
 export function ListSavedViews(): $CancellablePromise<$models.SavedView[] | null> {
     return $Call.ByID(872309018);
+}
+
+export function MarkCollectionRead(id: number): $CancellablePromise<void> {
+    return $Call.ByID(1890313940, id);
 }
 
 export function MarkFeedRead(id: number): $CancellablePromise<void> {
@@ -150,6 +182,10 @@ export function PreviewBackup(content: string): $CancellablePromise<$models.Back
  */
 export function PreviewSource(address: string): $CancellablePromise<$models.SourcePreview> {
     return $Call.ByID(3297111126, address);
+}
+
+export function RenameCollection(id: number, name: string): $CancellablePromise<void> {
+    return $Call.ByID(253891911, id, name);
 }
 
 export function RequestNotificationPermission(): $CancellablePromise<boolean> {
@@ -183,6 +219,10 @@ export function SaveView(view: $models.SavedView): $CancellablePromise<void> {
     return $Call.ByID(2336943621, view);
 }
 
+export function SetArticleCollection(articleID: number, collectionID: number, selected: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2518218671, articleID, collectionID, selected);
+}
+
 export function SetArticleRead(id: number, read: boolean): $CancellablePromise<void> {
     return $Call.ByID(1275241427, id, read);
 }
@@ -204,6 +244,10 @@ export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<
  */
 export function Stats(): $CancellablePromise<$models.ReaderStats> {
     return $Call.ByID(8293960);
+}
+
+export function UpdateArticleNote(id: number, text: string): $CancellablePromise<void> {
+    return $Call.ByID(1757190990, id, text);
 }
 
 export function UpdateFeedDetails(id: number, title: string, category: string): $CancellablePromise<void> {

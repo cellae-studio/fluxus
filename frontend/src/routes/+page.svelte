@@ -5,6 +5,9 @@
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
  import SubscriptionTools from '#lib/components/SubscriptionTools.svelte';
+ import CollectionsPanel from '#lib/components/CollectionsPanel.svelte';
+ import ArticleNotebook from '#lib/components/ArticleNotebook.svelte';
+ import type { Collection } from '../../bindings/fluxus/internal/services';
  import PaneDivider from '#lib/components/PaneDivider.svelte';
  import MediaLibrary from '#lib/components/MediaLibrary.svelte';
  import MediaPlayer from '#lib/components/MediaPlayer.svelte';
@@ -16,6 +19,7 @@
  import Dashboard from '#lib/components/Dashboard.svelte';
  import ThemeSelect from '#lib/components/ThemeSelect.svelte';
  import SplashScreen from '#lib/components/SplashScreen.svelte';
+ onMount(()=>{void reloadCollections().catch(cause=>error=String(cause));});
  let startupReady = $state(false);
  let splashFinished = $state(false);
  import { Events, Browser, Clipboard } from '@wailsio/runtime';
@@ -27,6 +31,18 @@
  let sourceWidth=$state(190),listWidth=$state(300),showSources=$state(true);
  function savePanes(){try{localStorage.setItem('fluxus-panes',JSON.stringify({sourceWidth,listWidth,showSources,readerVisible}));}catch{}}
  onMount(()=>{try{const panes=JSON.parse(localStorage.getItem('fluxus-panes')??'{}');if(Number.isFinite(panes.sourceWidth))sourceWidth=Math.max(160,Math.min(320,panes.sourceWidth));if(Number.isFinite(panes.listWidth))listWidth=Math.max(250,Math.min(480,panes.listWidth));if(typeof panes.showSources==='boolean')showSources=panes.showSources;if(typeof panes.readerVisible==='boolean')readerVisible=panes.readerVisible;}catch{}});
+ let collections:Collection[]=$state([]),collectionId=$state(0),quotes:string[]=$state([]);
+ function collectionContext(){const sequence=loadSequence,location=view,article=active?.id;return ()=>sequence===loadSequence&&location===view&&article===active?.id;}
+ async function reloadCollections(current:()=>boolean=()=>true){const groups=(await DatabaseService.ListCollections(0))??[];if(!current())return;collections=groups;if(collectionId&&!collections.some(c=>c.id===collectionId))collectionId=0;}
+ let libraryRevision=0;
+ async function notebookChanged(current:()=>boolean=collectionContext()){
+  const previous=collectionId;await reloadCollections(current);
+  if(!current()||view!=='reader'||(!previous&&!collectionId))return;
+  const revision=++libraryRevision;
+  const items=await DatabaseService.LibraryCollection(selected,categoryFilter,libraryMode,searchQuery,0,deduplicate,contentKind,collectionId);
+  if(current()&&revision===libraryRevision){articles=items??[];hasMore=articles.length===100;}
+ }
+ async function chooseCollection(id:number){collectionId=id;selected=0;categoryFilter=null;libraryMode='all';searchQuery='';await changeLibrary();}
  let contentKind=$state('all');
  let compact=$state(false);
  function saveLayout(){try{localStorage.setItem('fluxus-layout',JSON.stringify({kind:contentKind,compact}));}catch{}}
@@ -36,8 +52,8 @@
  let discoveredSources:DiscoveredSource[]=$state([]);
  onMount(()=>{try{deduplicate=localStorage.getItem('fluxus-deduplicate')!=='false';}catch{}});
  async function setDeduplicate(){try{localStorage.setItem('fluxus-deduplicate',String(deduplicate));}catch{};await changeLibrary();}
- async function applyView(spec:SavedView){libraryMode=spec.mode;searchQuery=spec.query;categoryFilter=spec.category;deduplicate=spec.deduplicate;contentKind=spec.kind||'all';view='reader';await load(spec.feedId);}
- async function afterRestore(){++loadSequence;readingQueue=[];selected=0;categoryFilter=null;libraryMode='all';contentKind='all';searchQuery='';active=null;await syncSubscriptions();}
+ async function applyView(spec:SavedView){libraryMode=spec.mode;searchQuery=spec.query;categoryFilter=spec.category;deduplicate=spec.deduplicate;contentKind=spec.kind||'all';collectionId=spec.collectionId||0;view='reader';await load(spec.feedId);}
+ async function afterRestore(){++loadSequence;collectionId=0;quotes=[];readingQueue=[];selected=0;categoryFilter=null;libraryMode='all';contentKind='all';searchQuery='';active=null;await syncSubscriptions();}
  async function beforeRestore(){const drain=readerSession.suspend();++loadSequence;active=null;readingQueue=[];loadingContent=false;await drain;return ()=>readerSession.resume();}
  let readerSize = $state(17);
  let readerWidth = $state(760);
@@ -68,10 +84,10 @@
  async function nextPage() {
   if(paging) return;
   paging=true;
-  const sequence=loadSequence, feed=selected, category=categoryFilter, mode=libraryMode, query=searchQuery, kind=contentKind, previousView=view;
-  const current=()=>sequence===loadSequence && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery && kind===contentKind && previousView===view;
+  const sequence=loadSequence, revision=libraryRevision, feed=selected, category=categoryFilter, mode=libraryMode, query=searchQuery, kind=contentKind, collection=collectionId, previousView=view;
+  const current=()=>sequence===loadSequence && revision===libraryRevision && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery && kind===contentKind && collection===collectionId && previousView===view;
   try {
-   const more=(await DatabaseService.LibraryMedia(feed,category,mode,query,articles.length,deduplicate,kind)) ?? [];
+   const more=(await DatabaseService.LibraryCollection(feed,category,mode,query,articles.length,deduplicate,kind,collection)) ?? [];
    if(current()) { articles=[...articles,...more]; hasMore=more.length===100; }
   } catch(e){if(current()) error=String(e);} finally{paging=false;}
  }
@@ -88,7 +104,7 @@
    await load(selected,true);
   }
  }
- async function markRead() { const session=readerSession.capture();try { await readerSession.write(session,()=>DatabaseService.MarkLibraryRead(selected,categoryFilter)); if(readerSession.current(session)) await load(); } catch(e){if(readerSession.current(session))error=String(e);} }
+ async function markRead() { const session=readerSession.capture();try { await readerSession.write(session,()=>collectionId?DatabaseService.MarkCollectionRead(collectionId):DatabaseService.MarkLibraryRead(selected,categoryFilter)); if(readerSession.current(session)) await load(); } catch(e){if(readerSession.current(session))error=String(e);} }
  onMount(() => {
   try { const stored=Number(localStorage.getItem('fluxus-refresh-minutes') ?? 15); if([0,5,15,30,60].includes(stored)) refreshMinutes=stored; } catch {}
   let last=Date.now();
@@ -118,6 +134,7 @@
  let githubBranch = $state('main');
  let editingTitle = $state('');
  async function syncSubscriptions() {
+  await reloadCollections();
   feeds=(await DatabaseService.ListFeeds()) ?? [];
   if(selected && !feeds.some(f=>f.id===selected)) selected=0;
   if(categoryFilter && !feeds.some(f=>f.category===categoryFilter)) categoryFilter=null;
@@ -141,7 +158,7 @@
  let readingQueue: Article[] = [];
  async function goHome() {
   const sequence=++loadSequence, scope=categoryFilter;
-  view='dashboard';active=null;readingQueue=[];error='';
+  view='dashboard';collectionId=0;active=null;quotes=[];readingQueue=[];error='';
   const current=()=>sequence===loadSequence&&scope===categoryFilter&&view==='dashboard';
   try{
    const [items,counts]=await Promise.all([scope===null?DatabaseService.ListArticles(0):DatabaseService.ListCategoryArticles(scope),DatabaseService.Stats()]);
@@ -200,13 +217,13 @@
  const categories = $derived([...new Set(feeds.map(f => f.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'en')));
  const visibleFeeds = $derived(categoryFilter === null ? feeds : feeds.filter(f => f.category === categoryFilter));
  const visibleStats = $derived({ totalArticles: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)).reduce((total,c) => total+c.count,0), feedCounts: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)) });
- const currentView=$derived.by(()=>({id:0,name:'',feedId:selected,category:categoryFilter,mode:libraryMode,query:searchQuery,deduplicate,kind:contentKind}));
+ const currentView=$derived.by(()=>({id:0,name:'',feedId:selected,category:categoryFilter,mode:libraryMode,query:searchQuery,deduplicate,kind:contentKind,collectionId}));
  let loadSequence = 0;
  async function load(id = selected, preserveArticle = false, preserveQueue = false) {
   const sequence=++loadSequence;
   selected = id; if(!preserveArticle) active = null;
   if(!preserveArticle && !preserveQueue) readingQueue=[];
-  const [items, all, counts] = await Promise.all([DatabaseService.LibraryMedia(id,categoryFilter,libraryMode,searchQuery,0,deduplicate,contentKind), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
+  const [items, all, counts] = await Promise.all([DatabaseService.LibraryCollection(id,categoryFilter,libraryMode,searchQuery,0,deduplicate,contentKind,collectionId), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
   if(sequence!==loadSequence) return;
   articles = items ?? []; hasMore=articles.length===100; latest = all ?? []; stats = counts;
   readingQueue=readingQueue.map(a=>articles.find(item=>item.id===a.id) ?? latest.find(item=>item.id===a.id) ?? a);
@@ -278,11 +295,11 @@
    error = failures.join('\n');
   } catch (e) { error = String(e); } finally { busy = false; }
  }
- async function choose(id: number) { if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
+ async function choose(id: number) { collectionId=0; if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
  async function openArticle(article: Article, keepQueue=false) {
   const session=readerSession.capture();if(!readerSession.current(session))return;readerVisible=true;
   if(!keepQueue) readingQueue=[...(view==='dashboard'?latest:articles)];
-  let opening=++loadSequence;const readerFeed=view==='reader'?selected:0;if(view==='dashboard'){searchQuery='';libraryMode='all';contentKind='all';}view='reader';error='';active=null;selected=readerFeed;
+  let opening=++loadSequence;const readerFeed=view==='reader'?selected:0;if(view==='dashboard'){collectionId=0;searchQuery='';libraryMode='all';contentKind='all';}view='reader';error='';active=null;quotes=[];selected=readerFeed;
   try{
    const current=await readerSession.write(session,()=>DatabaseService.OpenArticle(article.id));
    if(!current||!readerSession.current(session)||opening!==loadSequence)return;
@@ -311,6 +328,7 @@
     <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}<small class="block text-xs text-muted" title={feed.lastError || feed.lastChecked}>{feed.lastError ? 'Refresh error' : feed.lastChecked ? 'Checked: ' + new Date(feed.lastChecked).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}) : 'Not checked yet'}</small></span></button>
    {/each}
    <button class="overview-link" onclick={openAdd}>＋ Add feed</button>
+   <CollectionsPanel {collections} selected={collectionId} locked={busy} onbusy={(value)=>busy=value} onchoose={chooseCollection} onchange={notebookChanged} context={collectionContext}/>
   </aside>
   <div class="source-divider"><PaneDivider bind:value={sourceWidth} min={160} max={Math.max(160,Math.min(320,viewportWidth-listWidth-410))} label="Resize feed sidebar" oncommit={savePanes}/></div>
   {/if}
@@ -319,6 +337,7 @@
    <div class="category-toolbar">
     <label for="library-mode">Show</label><select id="library-mode" bind:value={libraryMode} onchange={changeLibrary}><option value="all">All articles</option><option value="unread">Unread</option><option value="saved">Read later</option><option value="history">History</option></select>
     <label for="auto-refresh">Refresh</label><select id="auto-refresh" bind:value={refreshMinutes} onchange={saveRefresh}><option value={0}>Manual</option><option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option></select>
+    <label>Collection<select bind:value={collectionId} onchange={changeLibrary}><option value={0}>All collections</option>{#each collections as collection}<option value={collection.id}>{collection.name}</option>{/each}</select></label>
     <label for="category-filter">Category</label>
     <select id="category-filter" bind:value={categoryFilter} onchange={filterCategory}>
      <option value={null}>All categories</option><option value="">Uncategorized</option>
@@ -344,11 +363,11 @@
     <div class="library-pane">
    <form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input id="library-search" type="search" maxlength="500" bind:value={searchQuery} placeholder="Search library" aria-label="Search titles, summaries, and saved full text" /><button>Search</button></form>
    <div class="mb-6 flex items-center justify-between gap-4">
-    <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'All articles' : categoryFilter || 'Uncategorized')}</h2>
+    <h2 class="text-xl font-semibold">{collections.find(c=>c.id===collectionId)?.name??feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'All articles' : categoryFilter || 'Uncategorized')}</h2>
     {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Refresh</button>{/if}
    </div>
    {#if articles.length}
-    <button class="mb-4 text-sm text-accent" onclick={markRead}>{selected ? 'Mark feed as read' : categoryFilter !== null ? 'Mark category as read' : 'Mark all as read'}</button>
+    <button class="mb-4 text-sm text-accent" onclick={markRead}>{collectionId?'Mark collection as read':selected ? 'Mark feed as read' : categoryFilter !== null ? 'Mark category as read' : 'Mark all as read'}</button>
     <MediaLibrary {articles} {feeds} kind={contentKind} compact={readerVisible?(contentKind==='all'||contentKind==='article'):compact} activeId={active?.id??0} onopen={(article)=>openArticle(article)} />
     {#if hasMore}<button class="mt-5 text-sm text-accent" disabled={paging} onclick={nextPage}>{paging ? 'Loading…' : 'Load more articles'}</button>{/if}
    {:else}<div class="rounded-xl border border-dashed border-line p-12 text-center"><h3 class="mb-2 font-medium">No articles yet</h3><p class="text-sm text-muted">Add an RSS or Atom feed URL to fetch articles.</p></div>   {/if}
@@ -364,8 +383,9 @@
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
      <p class="mb-5 text-xs text-muted">{active.author ? active.author+' · ' : ''}{active.published}{active.duration ? ' · '+active.duration : ''}</p>
      <MediaPlayer article={active} />
-     <RichReader markup={fullText&&active.contentText?active.contentMarkup:active.summary} text={fullText?active.contentText:''} base={active.url}/>
+     <RichReader markup={fullText&&active.contentText?active.contentMarkup:active.summary} text={fullText?active.contentText:''} base={active.url} {quotes}/>
      {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Read at source ↗</a>{/if}
+     <ArticleNotebook catalog={collections} articleId={active.id} locked={busy} onbusy={(value)=>busy=value} onchange={notebookChanged} context={collectionContext} onquotes={(value)=>quotes=value}/>
     </article>
      {/key}{:else}<div class="reader-empty"><span aria-hidden="true">◫</span><h2>Select something to read</h2><p>Your list stays here while you read.<br />Use J and K to move between entries.</p></div>{/if}
     </aside>{/if}

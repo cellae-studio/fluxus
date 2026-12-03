@@ -99,11 +99,17 @@ func (s *DatabaseService) LibraryView(feedID int64, category *string, mode strin
 	return s.LibraryMedia(feedID, category, mode, query, offset, deduplicate, "all")
 }
 func (s *DatabaseService) LibraryMedia(feedID int64, category *string, mode string, query string, offset int, deduplicate bool, kind string) ([]Article, error) {
+	return s.LibraryCollection(feedID, category, mode, query, offset, deduplicate, kind, 0)
+}
+func (s *DatabaseService) LibraryCollection(feedID int64, category *string, mode string, query string, offset int, deduplicate bool, kind string, collectionID int64) ([]Article, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
 	if !validContentKind(kind) {
 		return nil, errors.New("invalid content kind")
+	}
+	if collectionID < 0 {
+		return nil, errors.New("invalid collection")
 	}
 	if offset < 0 {
 		return nil, fmt.Errorf("invalid page offset")
@@ -113,6 +119,10 @@ func (s *DatabaseService) LibraryMedia(feedID int64, category *string, mode stri
 	}
 	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1) AND (?!='history' OR a.last_opened!='')`
 	args := []any{feedID, feedID, category, category, mode, mode, mode}
+	if collectionID > 0 {
+		sqlQuery += ` AND EXISTS(SELECT 1 FROM collection_articles ca JOIN articles member ON member.id=ca.article_id WHERE ca.collection_id=? AND (member.id=a.id OR (a.canonical_key!='' AND member.canonical_key=a.canonical_key)))`
+		args = append(args, collectionID)
+	}
 	if kind != "all" {
 		sqlQuery += " AND a.media_type=?"
 		args = append(args, kind)

@@ -13,3 +13,14 @@ test('find treats punctuation as literal and preserves original Unicode text',()
  assert.equal(textSegments('Hello HELLO','hello').filter(part=>part.match).length,2);
  assert.equal(textSegments('İstanbul TITLE','title').map(part=>part.text).join(''),'İstanbul TITLE');
 });
+
+test('saved quotes highlight across inline markup and paragraph boundaries',async()=>{
+ const {highlightQuotes}=await import('../src/lib/reader/rich.ts');
+ const text=(value)=>({tag:'#text',text:value,children:[]});
+ const nodes=[{tag:'p',children:[text('Hello '),{tag:'strong',children:[text('world')]}]},{tag:'p',children:[text('Another paragraph')]}];
+ const marked=highlightQuotes(nodes,['Hello world\nAnother paragraph']);
+ const collect=(items)=>items.flatMap(n=>n.tag==='mark'?[n.children.map(c=>c.text??'').join('')]:collect(n.children));
+ assert.deepEqual(collect(marked),['Hello ','world','Another paragraph']);
+ assert.deepEqual(highlightQuotes(nodes,['missing']),nodes);
+ assert.deepEqual(highlightQuotes(nodes,[]),nodes);
+});

@@ -10,7 +10,9 @@ export {
 
 export type {
     Article,
+    ArticleNote,
     BackupInfo,
+    Collection,
     DatabaseInfo,
     DiscoveredSource,
     Feed,
