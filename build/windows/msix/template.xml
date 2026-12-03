@@ -17,7 +17,7 @@
         PackageDisplayName="fluxus"
         PublisherName="CN=studioek"
         PublisherDisplayName="studioek"
-        Version="0.1.0.0"
+        Version="0.2.0.0"
         PackageDescription="A fluxus application">
         <Capabilities>
             <Capability Name="runFullTrust" />
