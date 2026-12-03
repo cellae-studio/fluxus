@@ -96,8 +96,14 @@ func (s *DatabaseService) Library(feedID int64, category *string, mode string, q
 	return s.LibraryView(feedID, category, mode, query, offset, false)
 }
 func (s *DatabaseService) LibraryView(feedID int64, category *string, mode string, query string, offset int, deduplicate bool) ([]Article, error) {
+	return s.LibraryMedia(feedID, category, mode, query, offset, deduplicate, "all")
+}
+func (s *DatabaseService) LibraryMedia(feedID int64, category *string, mode string, query string, offset int, deduplicate bool, kind string) ([]Article, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
+	}
+	if !validContentKind(kind) {
+		return nil, errors.New("invalid content kind")
 	}
 	if offset < 0 {
 		return nil, fmt.Errorf("invalid page offset")
@@ -107,6 +113,10 @@ func (s *DatabaseService) LibraryView(feedID int64, category *string, mode strin
 	}
 	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1) AND (?!='history' OR a.last_opened!='')`
 	args := []any{feedID, feedID, category, category, mode, mode, mode}
+	if kind != "all" {
+		sqlQuery += " AND a.media_type=?"
+		args = append(args, kind)
+	}
 	query = strings.TrimSpace(query)
 	if len(query) > 500 {
 		return nil, errors.New("search query must be 500 bytes or fewer")

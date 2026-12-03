@@ -79,6 +79,7 @@ export interface ReaderStats {
 }
 
 export interface SavedView {
+    "kind": string;
     "id": number;
     "name": string;
     "feedId": number;

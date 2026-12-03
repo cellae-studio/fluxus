@@ -85,13 +85,13 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
-	rows, err = tx.Query("SELECT id,name,feed_id,category,mode,query,deduplicate FROM saved_views ORDER BY id")
+	rows, err = tx.Query("SELECT id,name,feed_id,category,mode,query,deduplicate,kind FROM saved_views ORDER BY id")
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var v SavedView
-		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate); err != nil {
+		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate, &v.Kind); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -189,6 +189,9 @@ func parseBackup(content string) (readerBackup, error) {
 		if v.ID <= 0 || views[v.ID] || v.Name == "" || names[v.Name] || (v.FeedID != 0 && !feeds[v.FeedID]) || (v.Mode != "all" && v.Mode != "unread" && v.Mode != "saved" && v.Mode != "history") {
 			return backup, errors.New("backup contains an invalid saved view")
 		}
+		if v.Kind != "" && !validContentKind(v.Kind) {
+			return backup, errors.New("backup contains an invalid content kind")
+		}
 		if len(v.Query) > 500 || utf8.RuneCountInString(v.Name) > 80 {
 			return backup, errors.New("backup contains a saved view name or query that is too long")
 		}
@@ -255,7 +258,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		}
 	}
 	for _, v := range b.Views {
-		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate) VALUES(?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate)
+		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate,kind) VALUES(?,?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate, first(v.Kind, "all"))
 		if err != nil {
 			return err
 		}

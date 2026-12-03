@@ -94,6 +94,10 @@ export function Library(feedID: number, category: string | null, mode: string, q
     return $Call.ByID(301066548, feedID, category, mode, query, offset);
 }
 
+export function LibraryMedia(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean, kind: string): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(861067928, feedID, category, mode, query, offset, deduplicate, kind);
+}
+
 export function LibraryView(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(3349358637, feedID, category, mode, query, offset, deduplicate);
 }

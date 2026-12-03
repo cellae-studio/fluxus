@@ -68,3 +68,28 @@ func TestMediaImportAndBackup(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaFilterBeforeLimit(t *testing.T) {
+	s := &DatabaseService{path: filepath.Join(t.TempDir(), "filter.db")}
+	if err := s.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	defer s.ServiceShutdown()
+	if _, err := s.db.Exec(`INSERT INTO feeds(id,url,title) VALUES(1,'https://example.com/feed','Feed');INSERT INTO articles(feed_id,identity,title,url,summary,published,media_type) VALUES(1,'audio','Old episode','','','','audio');WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<101) INSERT INTO articles(feed_id,identity,title,url,summary,published) SELECT 1,CAST(x AS TEXT),'Article','','','' FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LibraryMedia(0, nil, "all", "", 0, true, "audio")
+	if err != nil || len(got) != 1 || got[0].MediaType != "audio" {
+		t.Fatalf("media query %+v %v", got, err)
+	}
+	if err = s.SaveView(SavedView{Name: "Podcasts", Mode: "all", Kind: "audio", Deduplicate: true}); err != nil {
+		t.Fatal(err)
+	}
+	views, err := s.ListSavedViews()
+	if err != nil || len(views) != 1 || views[0].Kind != "audio" {
+		t.Fatalf("media view %+v %v", views, err)
+	}
+	if _, err = s.LibraryMedia(0, nil, "all", "", 0, true, "invalid"); err == nil {
+		t.Fatal("invalid kind accepted")
+	}
+}
