@@ -63,18 +63,18 @@ func (s *DatabaseService) ExportOPML() (string, error) {
 }
 func (s *DatabaseService) ParseOPML(content string) ([]OPMLSource, error) {
 	if len(content) > 1<<20 {
-		return nil, errors.New("OPML dosyası en fazla 1 MB olabilir")
+		return nil, errors.New("OPML file must be 1 MB or smaller")
 	}
 	var doc opmlDocument
 	if err := xml.Unmarshal([]byte(content), &doc); err != nil {
-		return nil, fmt.Errorf("OPML okunamadı: %w", err)
+		return nil, fmt.Errorf("failed to parse OPML: %w", err)
 	}
 	result := []OPMLSource{}
 	seen := map[string]bool{}
 	var visit func([]outline, string, int) error
 	visit = func(outlines []outline, category string, depth int) error {
 		if depth > 20 {
-			return errors.New("OPML kategori yapısı çok derin")
+			return errors.New("OPML category nesting is too deep")
 		}
 		for _, item := range outlines {
 			if item.URL != "" {
@@ -84,13 +84,13 @@ func (s *DatabaseService) ParseOPML(content string) ([]OPMLSource, error) {
 				}
 				u, err := url.Parse(address)
 				if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-					return errors.New("OPML geçersiz besleme adresi içeriyor")
+					return errors.New("OPML contains an invalid feed URL")
 				}
 				if !seen[address] {
 					seen[address] = true
 					result = append(result, OPMLSource{Title: first(item.Title, item.Text, address), URL: address, Category: category})
 					if len(result) > 500 {
-						return errors.New("tek seferde en fazla 500 kaynak aktarılabilir")
+						return errors.New("at most 500 feeds can be imported at once")
 					}
 				}
 			}
@@ -128,7 +128,7 @@ func (s *DatabaseService) UpdateFeedDetails(id int64, title, category string) er
 	}
 	title = strings.TrimSpace(title)
 	if utf8.RuneCountInString(title) > 160 {
-		return errors.New("kaynak adı en fazla 160 karakter olabilir")
+		return errors.New("feed title must be 160 characters or fewer")
 	}
 	result, err := s.db.Exec("UPDATE feeds SET custom_title=?,category=? WHERE id=?", title, category, id)
 	return changed(result, err)
@@ -138,7 +138,7 @@ func (s *DatabaseService) BulkEditFeeds(ids []int64, category string, remove boo
 		return errors.New("database is not initialized")
 	}
 	if len(ids) == 0 || len(ids) > 500 {
-		return errors.New("1 ile 500 arasında kaynak seçin")
+		return errors.New("select between 1 and 500 feeds")
 	}
 	category, err := validateCategory(category)
 	if err != nil {
@@ -151,10 +151,16 @@ func (s *DatabaseService) BulkEditFeeds(ids []int64, category string, remove boo
 	defer tx.Rollback()
 	for _, id := range ids {
 		if id <= 0 {
-			return errors.New("geçersiz kaynak")
+			return errors.New("invalid feed")
 		}
 		var err error
 		if remove {
+			if _, err = tx.Exec("DELETE FROM notification_rules WHERE feed_id=?", id); err != nil {
+				return err
+			}
+			if _, err = tx.Exec("DELETE FROM saved_views WHERE feed_id=?", id); err != nil {
+				return err
+			}
 			_, err = tx.Exec("DELETE FROM feeds WHERE id=?", id)
 		} else {
 			_, err = tx.Exec("UPDATE feeds SET category=? WHERE id=?", category, id)
@@ -174,7 +180,7 @@ func (s *DatabaseService) ExportOPMLFile() (bool, error) {
 	}
 	app := application.Get()
 	if app == nil {
-		return false, errors.New("masaüstü uygulaması çalışmıyor")
+		return false, errors.New("desktop application is not running")
 	}
 	path, err := app.Dialog.SaveFile().SetFilename("fluxus-subscriptions.opml").PromptForSingleSelection()
 	if err != nil || path == "" {

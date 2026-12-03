@@ -23,7 +23,7 @@ func (s *DatabaseService) FetchArticlePage(id int64) (string, error) {
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
-		return "", errors.New("haberin geçerli bir web adresi yok")
+		return "", errors.New("article does not have a valid web URL")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -38,14 +38,14 @@ func (s *DatabaseService) FetchArticlePage(id int64) (string, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
-		return "", fmt.Errorf("sayfa HTTP %d döndürdü", response.StatusCode)
+		return "", fmt.Errorf("page returned HTTP %d", response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, (5<<20)+1))
 	if err != nil {
 		return "", err
 	}
 	if len(body) > 5<<20 {
-		return "", errors.New("sayfa 5 MB sınırını aşıyor")
+		return "", errors.New("page exceeds the 5 MB limit")
 	}
 	return string(body), nil
 }
@@ -55,7 +55,7 @@ func (s *DatabaseService) SaveArticleContent(id int64, text string) error {
 	}
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > 1<<20 {
-		return errors.New("makale metni boş veya çok uzun")
+		return errors.New("article text is empty or too long")
 	}
 	result, err := s.db.Exec("UPDATE articles SET content_text=? WHERE id=?", text, id)
 	return changed(result, err)

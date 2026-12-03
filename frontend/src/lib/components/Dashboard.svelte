@@ -6,54 +6,54 @@
   onadd: () => void; onrefresh: () => void; onall: () => void;
  } = $props();
  let query = $state('');
- const filtered = $derived(articles.filter(a => `${a.title} ${feeds.find(f => f.id===a.feedId)?.title ?? ''}`.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr'))));
+ const filtered = $derived(articles.filter(a => `${a.title} ${feeds.find(f => f.id===a.feedId)?.title ?? ''}`.toLowerCase().includes(query.toLowerCase())));
  const featured = $derived(filtered[0]);
  const ranked = $derived(feeds.map(f => ({...f, count:stats.feedCounts?.find(c => c.feedId===f.id)?.count ?? 0})).sort((a,b) => b.count-a.count));
- function source(id: number) { return feeds.find(f => f.id===id)?.title ?? 'Kaynak'; }
+ function source(id: number) { return feeds.find(f => f.id===id)?.title ?? 'Feed'; }
  function summary(text: string) { return text.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim(); }
  function host(address: string) { try { return new URL(address).hostname.replace(/^www\./,''); } catch { return address; } }
- function date(value: string) { const d=new Date(value); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('tr',{day:'numeric',month:'short'}).format(d); }
+ function date(value: string) { const d=new Date(value); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short'}).format(d); }
 </script>
 
 <div class="dashboard">
  <div class="intro">
-  <div><p class="edition">FLUXUS / OKUMA MASASI</p><h2>Bugün ne okuyorsun?</h2></div>
-  <div class="intro-actions"><span class="library-count">{stats.totalArticles.toLocaleString('tr')} haber · {feeds.length} kaynak</span><button class="refresh" aria-label="Tüm kaynakları yenile" aria-busy={busy} disabled={busy || !feeds.length} onclick={onrefresh}><svg class:spinning={busy} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg></button></div>
+  <div><p class="edition">FLUXUS / READING DESK</p><h2>What are you reading today?</h2></div>
+  <div class="intro-actions"><span class="library-count">{stats.totalArticles.toLocaleString('en-US')} {stats.totalArticles === 1 ? 'article' : 'articles'} · {feeds.length} {feeds.length === 1 ? 'feed' : 'feeds'}</span><button class="refresh" aria-label="Refresh all feeds" aria-busy={busy} disabled={busy || !feeds.length} onclick={onrefresh}><svg class:spinning={busy} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg></button></div>
  </div>
  <div class="desk-grid">
   <div class="main-column">
    {#if featured}
     <button class="feature panel" style={`--custom-contextmenu: article; --custom-contextmenu-data: ${featured.id}`} onclick={() => onarticle(featured)}>
-     <span class="feature-top"><span class="source-label">{source(featured.feedId)}</span><span>SON EKLENEN</span></span>
+     <span class="feature-top"><span class="source-label">{source(featured.feedId)}</span><span>LATEST</span></span>
      <h3>{featured.title}</h3>
      {#if summary(featured.summary)}<p>{summary(featured.summary)}</p>{/if}
-     <span class="feature-bottom"><span>{date(featured.published)}</span><span class="read-link">Haberi oku <span aria-hidden="true">↗</span></span></span>
+     <span class="feature-bottom"><span>{date(featured.published)}</span><span class="read-link">Read article <span aria-hidden="true">↗</span></span></span>
     </button>
    {:else if !query}
-    <section class="welcome panel"><span class="edition">BAŞLANGIÇ</span><h3>İlk kaynağını<br />buraya ekle.</h3><p>Bir sitenin RSS veya Atom adresini ekleyin.<br />Haberler bu cihazda saklanır.</p><button class="primary" onclick={onadd}>Kaynak ekle <span aria-hidden="true">＋</span></button><div class="paper-stack" aria-hidden="true"><div></div><div></div><div><span>fluxus</span><i></i><i></i><i></i></div></div></section>
+    <section class="welcome panel"><span class="edition">GETTING STARTED</span><h3>Add your first<br />feed here.</h3><p>Add a site's RSS or Atom URL.<br />Articles stay on this device.</p><button class="primary" onclick={onadd}>Add feed <span aria-hidden="true">＋</span></button><div class="paper-stack" aria-hidden="true"><div></div><div></div><div><span>fluxus</span><i></i><i></i><i></i></div></div></section>
    {/if}
    <section class="stories panel">
-    <div class="section-heading"><h3>Okuma listesi <span>{filtered.length}</span></h3><button onclick={onall}>Tüm haberler <span aria-hidden="true">↗</span></button></div>
-    <label class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" bind:value={query} placeholder="Başlık veya kaynak ara" aria-label="Son 500 haberde başlık veya kaynak ara" /></label>
-    {#if query}<p class="search-note">Son {articles.length} kayıtlı haberde aranıyor.</p>{/if}
+    <div class="section-heading"><h3>Reading list <span>{filtered.length}</span></h3><button onclick={onall}>All articles <span aria-hidden="true">↗</span></button></div>
+    <label class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" bind:value={query} placeholder="Search titles or feeds" aria-label="Search titles or feeds in the latest 500 articles" /></label>
+    {#if query}<p class="search-note">Searching across the latest {articles.length} saved articles.</p>{/if}
     <div class="story-grid">
      {#each filtered.slice(1,7) as article (article.id)}
       <button class="story" style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} onclick={() => onarticle(article)}>
        <span class="story-meta"><span>{source(article.feedId)}</span><span>{date(article.published)}</span></span>
-       <h4>{article.title}</h4><p>{summary(article.summary) || 'Özet bulunmuyor.'}</p><span class="story-open" aria-hidden="true">↗</span>
+       <h4>{article.title}</h4><p>{summary(article.summary) || 'No summary available.'}</p><span class="story-open" aria-hidden="true">↗</span>
       </button>
-     {:else}<p class="list-empty">{query ? (featured ? 'Bu aramaya ait tek haber yukarıda gösteriliyor.' : 'Aramanızla eşleşen haber bulunamadı.') : featured ? 'Diğer haberler eklendiğinde burada görünecek.' : 'Kaynak ekledikten sonra haberler burada görünecek.'}</p>{/each}
+     {:else}<p class="list-empty">{query ? (featured ? 'The only matching article is shown above.' : 'No articles match your search.') : featured ? 'More articles will appear here as they arrive.' : 'Articles will appear here once you add a feed.'}</p>{/each}
     </div>
    </section>
   </div>
   <aside class="sources panel">
-   <div class="section-heading"><h3>Kaynaklar <span>{feeds.length}</span></h3><button aria-label="Kaynak ekle" onclick={onadd}>＋</button></div>
+   <div class="section-heading"><h3>Feeds <span>{feeds.length}</span></h3><button aria-label="Add feed" onclick={onadd}>＋</button></div>
    <div class="source-list">{#each ranked.slice(0,8) as feed (feed.id)}
     <button class="source" style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} onclick={() => onfeed(feed.id)}><span class="monogram" aria-hidden="true">{feed.title.charAt(0).toUpperCase()}</span><span class="source-name"><strong>{feed.title}</strong><span>{host(feed.url)}</span></span><span class="source-count">{feed.count}</span></button>
-   {:else}<p class="source-empty">Henüz kaynak yok.</p>{/each}</div>
-   {#if feeds.length>8}<p class="search-note">En çok haber içeren 8 kaynak</p>{/if}
-   <button class="source-add" onclick={onadd}>Yeni kaynak ekle <span aria-hidden="true">＋</span></button>
-   <div class="library-note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><p>Yerel kütüphane<span>{stats.totalArticles.toLocaleString('tr')} haber bu cihazda kayıtlı.</span></p></div>
+   {:else}<p class="source-empty">No feeds yet.</p>{/each}</div>
+   {#if feeds.length>8}<p class="search-note">Top 8 feeds by article count</p>{/if}
+   <button class="source-add" onclick={onadd}>Add new feed <span aria-hidden="true">＋</span></button>
+   <div class="library-note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><p>Local library<span>{stats.totalArticles.toLocaleString('en-US')} {stats.totalArticles === 1 ? 'article' : 'articles'} saved on this device.</span></p></div>
   </aside>
  </div>
 </div>

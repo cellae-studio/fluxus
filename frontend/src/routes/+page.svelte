@@ -4,6 +4,9 @@
  import { enter } from '#lib/motion/enter.js';
  import { suggestedSources } from '#lib/data/sources.js';
  import SubscriptionTools from '#lib/components/SubscriptionTools.svelte';
+ import ReaderTools from '#lib/components/ReaderTools.svelte';
+ import { readingPosition } from '#lib/reader/position.js';
+ import { readerSession } from '#lib/reader/session.js';
  import CommandPalette from '#lib/components/CommandPalette.svelte';
  import Dashboard from '#lib/components/Dashboard.svelte';
  import ThemeSelect from '#lib/components/ThemeSelect.svelte';
@@ -12,8 +15,15 @@
  let splashFinished = $state(false);
  import { Events, Browser, Clipboard } from '@wailsio/runtime';
  import { DatabaseService } from '#lib/services/backend.js';
- import type { Feed, Article, ReaderStats } from '#lib/services/backend.js';
+ import type { Feed, Article, ReaderStats, SavedView, DiscoveredSource } from '#lib/services/backend.js';
  import logo from '#lib/assets/fluxus.svg';
+ let deduplicate=$state(true);
+ let discoveredSources:DiscoveredSource[]=$state([]);
+ onMount(()=>{try{deduplicate=localStorage.getItem('fluxus-deduplicate')!=='false';}catch{}});
+ async function setDeduplicate(){try{localStorage.setItem('fluxus-deduplicate',String(deduplicate));}catch{};await changeLibrary();}
+ async function applyView(spec:SavedView){libraryMode=spec.mode;searchQuery=spec.query;categoryFilter=spec.category;deduplicate=spec.deduplicate;view='reader';await load(spec.feedId);}
+ async function afterRestore(){++loadSequence;readingQueue=[];selected=0;categoryFilter=null;libraryMode='all';searchQuery='';active=null;await syncSubscriptions();}
+ async function beforeRestore(){const drain=readerSession.suspend();++loadSequence;active=null;readingQueue=[];loadingContent=false;await drain;return ()=>readerSession.resume();}
  let readerSize = $state(17);
  let readerWidth = $state(760);
  let loadingContent = $state(false);
@@ -21,15 +31,18 @@
  function saveReader() { try { localStorage.setItem('fluxus-reader',JSON.stringify({size:readerSize,width:readerWidth})); } catch {} }
  onMount(() => { try {const stored=JSON.parse(localStorage.getItem('fluxus-reader') ?? '{}'); if([15,17,19,21].includes(stored.size)) readerSize=stored.size; if([600,760,920].includes(stored.width)) readerWidth=stored.width; } catch {} });
  async function loadFullText() {
-  if(!active || loadingContent) return;
+  const session=readerSession.capture();
+  if(!readerSession.current(session) || !active || loadingContent) return;
   if(active.contentText) { fullText=!fullText; return; }
   const article=active; loadingContent=true; error='';
   try {
    const markup=await DatabaseService.FetchArticlePage(article.id);
+   if(!readerSession.current(session)) return;
    const text=extractArticle(markup);
-   await DatabaseService.SaveArticleContent(article.id,text);
+   await readerSession.write(session,()=>DatabaseService.SaveArticleContent(article.id,text));
+   if(!readerSession.current(session)) return;
    await patchArticle(article.id,{contentText:text}); if(active?.id===article.id) fullText=true;
-  } catch(e) { if(active?.id===article.id) error=String(e); } finally {loadingContent=false;}
+  } catch(e) { if(readerSession.current(session)&&active?.id===article.id) error=String(e); } finally {if(readerSession.current(session)) loadingContent=false;}
  }
  let libraryMode = $state('all');
  let searchQuery = $state('');
@@ -43,26 +56,28 @@
   const sequence=loadSequence, feed=selected, category=categoryFilter, mode=libraryMode, query=searchQuery, previousView=view;
   const current=()=>sequence===loadSequence && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery && previousView===view;
   try {
-   const more=(await DatabaseService.Library(feed,category,mode,query,articles.length)) ?? [];
+   const more=(await DatabaseService.LibraryView(feed,category,mode,query,articles.length,deduplicate)) ?? [];
    if(current()) { articles=[...articles,...more]; hasMore=more.length===100; }
   } catch(e){if(current()) error=String(e);} finally{paging=false;}
  }
- async function setRead(article: Article, read: boolean) { try { await DatabaseService.SetArticleRead(article.id,read); await patchArticle(article.id,{isRead:read}); } catch(e){error=String(e);} }
- async function setSaved(article: Article) { try { const saved=!article.saved; await DatabaseService.SetArticleSaved(article.id,saved); await patchArticle(article.id,{saved}); } catch(e){error=String(e);} }
+ async function setRead(article: Article, read: boolean) { const session=readerSession.capture();try { await readerSession.write(session,()=>DatabaseService.SetArticleRead(article.id,read)); if(readerSession.current(session)) await patchArticle(article.id,{isRead:read}); } catch(e){if(readerSession.current(session))error=String(e);} }
+ async function setSaved(article: Article) { const session=readerSession.capture();try { const saved=!article.saved; await readerSession.write(session,()=>DatabaseService.SetArticleSaved(article.id,saved)); if(readerSession.current(session)) await patchArticle(article.id,{saved}); } catch(e){if(readerSession.current(session))error=String(e);} }
  async function patchArticle(id:number,patch:Partial<Article>) {
-  articles=articles.map(a=>a.id===id?{...a,...patch}:a);latest=latest.map(a=>a.id===id?{...a,...patch}:a); if(active?.id===id) active={...active,...patch};
-  readingQueue=readingQueue.map(a=>a.id===id?{...a,...patch}:a);
+  const key=([active,...articles,...latest,...readingQueue].find(a=>a?.id===id))?.canonicalKey;
+  const matches=(a:Article)=>a.id===id||!!key&&a.canonicalKey===key;
+  articles=articles.map(a=>matches(a)?{...a,...patch}:a);latest=latest.map(a=>matches(a)?{...a,...patch}:a); if(active&&matches(active)) active={...active,...patch};
+  readingQueue=readingQueue.map(a=>matches(a)?{...a,...patch}:a);
   if(libraryMode==='unread' || libraryMode==='saved') {
    articles=articles.filter(a=>libraryMode==='unread' ? !a.isRead : a.saved);
    // Restart filtered paging: membership changes move the database OFFSET.
    await load(selected,true);
   }
  }
- async function markRead() { try { await DatabaseService.MarkLibraryRead(selected,categoryFilter); await load(); } catch(e){error=String(e);} }
+ async function markRead() { const session=readerSession.capture();try { await readerSession.write(session,()=>DatabaseService.MarkLibraryRead(selected,categoryFilter)); if(readerSession.current(session)) await load(); } catch(e){if(readerSession.current(session))error=String(e);} }
  onMount(() => {
   try { const stored=Number(localStorage.getItem('fluxus-refresh-minutes') ?? 15); if([0,5,15,30,60].includes(stored)) refreshMinutes=stored; } catch {}
   let last=Date.now();
-  const timer=setInterval(()=> { if(refreshMinutes && !busy && feeds.length && Date.now()-last>=refreshMinutes*60000) { last=Date.now(); void refresh(feeds); } },15000);
+  const timer=setInterval(()=> { if(refreshMinutes && !busy && feeds.length && Date.now()-last>=refreshMinutes*60000) { last=Date.now(); void refresh(feeds.filter(f=>!f.paused&&(!f.nextRetry||Number.isNaN(Date.parse(f.nextRetry))||Date.parse(f.nextRetry)<=Date.now()))); } },15000);
   return ()=>clearInterval(timer);
  });
  function saveRefresh() { try { localStorage.setItem('fluxus-refresh-minutes',String(refreshMinutes)); } catch {} }
@@ -95,7 +110,7 @@
  }
  let sourceMode: 'suggested' | 'address' = $state('suggested');
  let addDialog: HTMLDialogElement | undefined = $state();
- function openAdd() { error = ''; newCategory=categoryFilter ?? ''; addDialog?.showModal(); }
+ function openAdd() { discoveredSources=[]; error = ''; newCategory=categoryFilter ?? ''; addDialog?.showModal(); }
  let feedInput: HTMLInputElement | undefined = $state();
  let feeds: Feed[] = $state([]);
  let articles: Article[] = $state([]);
@@ -104,7 +119,7 @@
  let stats: ReaderStats = $state({ totalArticles: 0, feedCounts: [] });
  let selected = $state(0);
  let address = $state('');
- const githubAddress = $derived((/^(https?:\/\/)?github\.com\//i.test(address.trim()) || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(address.trim())) && !/\.atom(?:[?#]|$)/.test(address.trim()));
+ const githubAddress = $derived((/^(https?:\/\/)?github\.com\//i.test(address.trim()) || /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(address.trim())) && !/\.atom(?:[?#]|$)/.test(address.trim()) && !address.trim().startsWith('r/'));
  let busy = $state(false);
  let error = $state('');
  let active: Article | null = $state(null);
@@ -121,17 +136,19 @@
  async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
  async function openMode(mode:string){libraryMode=mode;selected=0;await changeLibrary();}
  const commands=$derived.by(()=>[
-  {id:'home',label:'Okuma masasına dön',run:goHome},
-  {id:'library',label:'Tüm haberleri aç',run:()=>openMode('all')},
-  {id:'unread',label:'Okunmamış haberler',run:()=>openMode('unread')},
-  {id:'saved',label:'Sonra oku listesi',run:()=>openMode('saved')},
-  {id:'search',label:'Kütüphanede ara',shortcut:'/',run:focusSearch},
-  {id:'next',label:'Sonraki haber',shortcut:'J',run:()=>moveArticle(1)},
-  {id:'previous',label:'Önceki haber',shortcut:'K',run:()=>moveArticle(-1)},
-  {id:'save',label:active?.saved?'Haberi sonra oku listesinden çıkar':'Haberi sonra oku listesine ekle',shortcut:'S',disabled:!active,run:()=>active?setSaved(active):undefined},
-  {id:'read',label:active?.isRead?'Haberi okunmadı işaretle':'Haberi okundu işaretle',shortcut:'M',disabled:!active,run:()=>active?setRead(active,!active.isRead):undefined},
-  {id:'add',label:'Kaynak ekle',disabled:busy,run:openAdd},
-  {id:'refresh',label:'Tüm kaynakları yenile',disabled:busy,run:()=>refresh(feeds)}
+  {id:'home',label:'Go to Reading desk',run:goHome},
+  {id:'library',label:'Open all articles',run:()=>openMode('all')},
+  {id:'unread',label:'Unread articles',run:()=>openMode('unread')},
+  {id:'history',label:'Reading history',run:()=>openMode('history')},
+  {id:'tools',label:'Saved views, notifications, feed health, and backup',run:()=>document.getElementById('workspace-tools-trigger')?.click()},
+  {id:'saved',label:'Read later list',run:()=>openMode('saved')},
+  {id:'search',label:'Search library',shortcut:'/',run:focusSearch},
+  {id:'next',label:'Next article',shortcut:'J',run:()=>moveArticle(1)},
+  {id:'previous',label:'Previous article',shortcut:'K',run:()=>moveArticle(-1)},
+  {id:'save',label:active?.saved?'Remove from Read later':'Save to Read later',shortcut:'S',disabled:!active,run:()=>active?setSaved(active):undefined},
+  {id:'read',label:active?.isRead?'Mark article as unread':'Mark article as read',shortcut:'M',disabled:!active,run:()=>active?setRead(active,!active.isRead):undefined},
+  {id:'add',label:'Add feed',disabled:busy,run:openAdd},
+  {id:'refresh',label:'Refresh all feeds',disabled:busy,run:()=>refresh(feeds)}
  ]);
  onMount(()=>{
   const keydown=(event:KeyboardEvent)=>{
@@ -144,15 +161,16 @@
   };
   window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);
  });
- const categories = $derived([...new Set(feeds.map(f => f.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'tr')));
+ const categories = $derived([...new Set(feeds.map(f => f.category).filter(Boolean))].sort((a,b) => a.localeCompare(b,'en')));
  const visibleFeeds = $derived(categoryFilter === null ? feeds : feeds.filter(f => f.category === categoryFilter));
  const visibleStats = $derived({ totalArticles: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)).reduce((total,c) => total+c.count,0), feedCounts: (stats.feedCounts ?? []).filter(c => visibleFeeds.some(f => f.id === c.feedId)) });
+ const currentView=$derived.by(()=>({id:0,name:'',feedId:selected,category:categoryFilter,mode:libraryMode,query:searchQuery,deduplicate}));
  let loadSequence = 0;
  async function load(id = selected, preserveArticle = false, preserveQueue = false) {
   const sequence=++loadSequence;
   selected = id; if(!preserveArticle) active = null;
   if(!preserveArticle && !preserveQueue) readingQueue=[];
-  const [items, all, counts] = await Promise.all([DatabaseService.Library(id,categoryFilter,libraryMode,searchQuery,0), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
+  const [items, all, counts] = await Promise.all([DatabaseService.LibraryView(id,categoryFilter,libraryMode,searchQuery,0,deduplicate), categoryFilter === null ? DatabaseService.ListArticles(0) : DatabaseService.ListCategoryArticles(categoryFilter), DatabaseService.Stats()]);
   if(sequence!==loadSequence) return;
   articles = items ?? []; hasMore=articles.length===100; latest = all ?? []; stats = counts;
   readingQueue=readingQueue.map(a=>articles.find(item=>item.id===a.id) ?? latest.find(item=>item.id===a.id) ?? a);
@@ -181,7 +199,7 @@
   let disposed = false;
   const timeout = setTimeout(() => {
    if (!disposed && !startupReady) {
-    error = 'Başlangıç verileri henüz yüklenemedi. Uygulamayı yeniden açmayı deneyin.';
+    error = 'Initial data could not be loaded yet. Try reopening the app.';
     startupReady = true;
    }
   }, 8000);
@@ -194,10 +212,15 @@
   });
   return () => { disposed = true; clearTimeout(timeout); };
  });
- async function add(url = address, categorized = false) {
+ async function add(url = address, categorized = false, resolved=false) {
   if (!url.trim() || busy) return;
   busy = true; error = '';
   try {
+   if(categorized&&!resolved&&!(githubAddress&&url===address)){
+    const candidates=(await DatabaseService.DiscoverSources(url))??[];
+    if(candidates.length!==1){discoveredSources=candidates;return;}
+    url=candidates[0].url;
+   }
    const feed = categorized ? (githubAddress && url===address ? await DatabaseService.AddGitHubRepository(url,githubKind,githubBranch,newCategory) : await DatabaseService.AddFeedWithCategory(url,newCategory)) : await DatabaseService.AddFeed(url);
    feeds = (await DatabaseService.ListFeeds()) ?? []; address = ''; categoryFilter=null; view = 'reader'; await load(feed.id); addDialog?.close();
   } catch (e) { error = String(e); } finally { busy = false; }
@@ -215,20 +238,21 @@
    }
    feeds = (await DatabaseService.ListFeeds()) ?? [];
    if(sequence===loadSequence && previousView===view && previousArticle===active?.id && feed===selected && category===categoryFilter && mode===libraryMode && query===searchQuery) await load(selected,true);
+   try{await DatabaseService.FlushNotifications();}catch(e){failures.push('Notification: '+String(e));}
    error = failures.join('\n');
   } catch (e) { error = String(e); } finally { busy = false; }
  }
  async function choose(id: number) { if(id) categoryFilter=null; view = 'reader'; error = ''; try { await load(id); } catch (e) { error = String(e); } }
  async function openArticle(article: Article, keepQueue=false) {
+  const session=readerSession.capture();if(!readerSession.current(session))return;
   if(!keepQueue) readingQueue=[...(view==='dashboard'?latest:articles)];
-  searchQuery='';
-  categoryFilter = null; view = 'reader'; error = ''; articles = [];
-  const pending = load(article.feedId,false,true);
-  const sequence = loadSequence;
-  try {
-   await pending;
-   if (sequence === loadSequence && view === 'reader') { active = articles.find(a=>a.id===article.id) ?? latest.find(a=>a.id===article.id) ?? readingQueue.find(a=>a.id===article.id) ?? article; await setRead(active,true); }
-  } catch (e) { if (sequence === loadSequence) error = String(e); }
+  let opening=++loadSequence;searchQuery='';categoryFilter=null;view='reader';error='';articles=[];active=null;selected=article.feedId;
+  try{
+   const current=await readerSession.write(session,()=>DatabaseService.OpenArticle(article.id));
+   if(!current||!readerSession.current(session)||opening!==loadSequence)return;
+   const pending=load(article.feedId,false,true);opening=loadSequence;await pending;
+   if(readerSession.current(session)&&opening===loadSequence&&view==='reader'){active=current;readingQueue=readingQueue.map(a=>a.id===current.id?current:a);}
+  }catch(e){if(readerSession.current(session)&&opening===loadSequence)error=String(e);}
  }
 </script>
 
@@ -236,32 +260,34 @@
 <div inert={!splashFinished} aria-busy={!startupReady}>
 <main class="min-h-screen bg-canvas text-ink">
  <header class="app-header">
-  <button class="brand-link" onclick={goHome} aria-label="Fluxus ana sayfa"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
-  <nav aria-label="Ana gezinme"><button class:current={view==='dashboard'} onclick={goHome}>Okuma masası</button><button class:current={view==='reader'} onclick={() => choose(0)}>Kütüphane <span>{stats.totalArticles}</span></button></nav>
-  <div class="header-actions"><CommandPalette {commands} onerror={(cause)=>error=String(cause)} /><button class="new-source" aria-label="Kaynak ekle" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Kaynak ekle</span></button><ThemeSelect /></div>
+  <button class="brand-link" onclick={goHome} aria-label="Fluxus home"><img src={logo} alt="" width="32" height="32" /><span>fluxus</span></button>
+  <nav aria-label="Primary navigation"><button class:current={view==='dashboard'} onclick={goHome}>Reading desk</button><button class:current={view==='reader'} onclick={() => choose(0)}>Library <span>{stats.totalArticles}</span></button></nav>
+  <div class="header-actions"><CommandPalette {commands} onerror={(cause)=>error=String(cause)} /><button class="new-source" aria-label="Add feed" onclick={openAdd}><span aria-hidden="true">＋</span> <span class="add-label">Add feed</span></button><ThemeSelect /></div>
  </header>
  <div class="app-body" class:reader-layout={view==='reader'}>
   {#if view==='reader'}
   <aside class="reader-sidebar">
-   <button class="overview-link" onclick={goHome}>← Okuma masası</button>
-   <h2>Kaynaklar</h2>
-   <button class="feed-nav" class:active-feed={selected===0} onclick={() => choose(0)}>Tüm haberler <span>{stats.totalArticles}</span></button>
+   <button class="overview-link" onclick={goHome}>← Reading desk</button>
+   <h2>Feeds</h2>
+   <button class="feed-nav" class:active-feed={selected===0} onclick={() => choose(0)}>All articles <span>{stats.totalArticles}</span></button>
    {#each feeds as feed (feed.id)}
-    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}<small class="block text-xs text-muted" title={feed.lastError || feed.lastChecked}>{feed.lastError ? 'Yenileme hatası' : feed.lastChecked ? 'Son kontrol: ' + new Date(feed.lastChecked).toLocaleTimeString('tr',{hour:'2-digit',minute:'2-digit'}) : 'Henüz yenilenmedi'}</small></span></button>
+    <button style={`--custom-contextmenu: feed; --custom-contextmenu-data: ${feed.id}`} class="feed-nav" class:active-feed={selected===feed.id} onclick={() => choose(feed.id)}><span class="truncate">{feed.title}<small class="block text-xs text-muted" title={feed.lastError || feed.lastChecked}>{feed.lastError ? 'Refresh error' : feed.lastChecked ? 'Checked: ' + new Date(feed.lastChecked).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}) : 'Not checked yet'}</small></span></button>
    {/each}
-   <button class="overview-link" onclick={openAdd}>＋ Kaynak ekle</button>
+   <button class="overview-link" onclick={openAdd}>＋ Add feed</button>
   </aside>
   {/if}
   <section class="workspace">
    <div class="category-toolbar">
-    <label for="library-mode">Göster</label><select id="library-mode" bind:value={libraryMode} onchange={changeLibrary}><option value="all">Tüm haberler</option><option value="unread">Okunmamış</option><option value="saved">Sonra oku</option></select>
-    <label for="auto-refresh">Yenileme</label><select id="auto-refresh" bind:value={refreshMinutes} onchange={saveRefresh}><option value={0}>Elle</option><option value={5}>5 dakika</option><option value={15}>15 dakika</option><option value={30}>30 dakika</option><option value={60}>1 saat</option></select>
-    <label for="category-filter">Kategori</label>
+    <label for="library-mode">Show</label><select id="library-mode" bind:value={libraryMode} onchange={changeLibrary}><option value="all">All articles</option><option value="unread">Unread</option><option value="saved">Read later</option><option value="history">History</option></select>
+    <label for="auto-refresh">Refresh</label><select id="auto-refresh" bind:value={refreshMinutes} onchange={saveRefresh}><option value={0}>Manual</option><option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option></select>
+    <label for="category-filter">Category</label>
     <select id="category-filter" bind:value={categoryFilter} onchange={filterCategory}>
-     <option value={null}>Tüm kategoriler</option><option value="">Kategorisiz</option>
+     <option value={null}>All categories</option><option value="">Uncategorized</option>
      {#each categories as category}<option value={category}>{category}</option>{/each}
     </select>
-    <button disabled={!feeds.length || busy} onclick={editCategories}>Kaynak düzenle</button>
+    <button disabled={!feeds.length || busy} onclick={editCategories}>Edit feed</button>
+    <label class="dedupe-control"><input type="checkbox" bind:checked={deduplicate} onchange={setDeduplicate}/> Merge duplicates</label>
+    <ReaderTools {feeds} {currentView} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions} onapply={applyView} {beforeRestore} onrestore={afterRestore} />
     <SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} />
    </div>
    {#if error}<p role="alert" class="mb-5 rounded-lg border border-danger-line bg-danger-surface p-3 text-sm text-danger">{error}</p>{/if}
@@ -270,31 +296,31 @@
    {#if view==='dashboard'}
     <Dashboard feeds={visibleFeeds} articles={latest} stats={visibleStats} {busy} onfeed={choose} onarticle={(article)=>openArticle(article)} onadd={openAdd} onrefresh={() => refresh(feeds)} onall={() => choose(0)} />
    {:else}
-   {#if !active}<form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input id="library-search" type="search" maxlength="500" bind:value={searchQuery} placeholder="Tüm kütüphanede ara" aria-label="Başlık, özet ve indirilen metinde ara" /><button>Ara</button></form>{/if}
+   {#if !active}<form class="library-search" onsubmit={(event)=>{event.preventDefault(); changeLibrary();}}><input id="library-search" type="search" maxlength="500" bind:value={searchQuery} placeholder="Search library" aria-label="Search titles, summaries, and saved full text" /><button>Search</button></form>{/if}
    <div class="mb-6 flex items-center justify-between gap-4">
-    <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'Tüm haberler' : categoryFilter || 'Kategorisiz')}</h2>
-    {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Yenile</button>{/if}
+    <h2 class="text-xl font-semibold">{feeds.find(f => f.id===selected)?.title ?? (categoryFilter === null ? 'All articles' : categoryFilter || 'Uncategorized')}</h2>
+    {#if selected}<button class="rounded-lg border bg-surface px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onclick={() => add(feeds.find(f => f.id===selected)?.url ?? '')}>Refresh</button>{/if}
    </div>
    {#if active}
-    <div class="reader-settings"><button disabled={loadingContent} onclick={loadFullText}>{loadingContent ? 'Metin indiriliyor…' : active.contentText && fullText ? 'Özeti göster' : active.contentText ? 'Tam metni göster' : 'Tam metni indir'}</button><label>Yazı <select bind:value={readerSize} onchange={saveReader}>{#each [15,17,19,21] as size}<option value={size}>{size}px</option>{/each}</select></label><label>Genişlik <select bind:value={readerWidth} onchange={saveReader}><option value={600}>Dar</option><option value={760}>Orta</option><option value={920}>Geniş</option></select></label></div>
-    <div class="mb-4 flex flex-wrap gap-4 text-sm text-accent"><button onclick={() => active && setRead(active,!active.isRead)}>{active.isRead ? 'Okunmadı işaretle' : 'Okundu işaretle'}</button><button onclick={() => active && setSaved(active)}>{active.saved ? 'Sonra oku listesinden çıkar' : 'Sonra oku'}</button></div>
-    <article style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}; --reader-size:${readerSize}px; max-width:${readerWidth}px`} class="reading-article">
-     <button class="mb-5 text-sm text-accent" onclick={backToList}>← Haberlere dön</button>
+    <div class="reader-settings"><button disabled={loadingContent} onclick={loadFullText}>{loadingContent ? 'Fetching article…' : active.contentText && fullText ? 'Show summary' : active.contentText ? 'Show full text' : 'Fetch full text'}</button><label>Font size <select bind:value={readerSize} onchange={saveReader}>{#each [15,17,19,21] as size}<option value={size}>{size}px</option>{/each}</select></label><label>Width <select bind:value={readerWidth} onchange={saveReader}>{#each [{value:600,label:'Narrow'},{value:760,label:'Medium'},{value:920,label:'Wide'}] as opt}<option value={opt.value}>{opt.label}</option>{/each}</select></label></div>
+    <div class="mb-4 flex flex-wrap gap-4 text-sm text-accent"><button onclick={() => active && setRead(active,!active.isRead)}>{active.isRead ? 'Mark as unread' : 'Mark as read'}</button><button onclick={() => active && setSaved(active)}>{active.saved ? 'Remove from Read later' : 'Read later'}</button></div>
+    <article use:readingPosition={{id:active.id,progress:active.progress}} style={`--custom-contextmenu: article; --custom-contextmenu-data: ${active.id}; --reader-size:${readerSize}px; max-width:${readerWidth}px`} class="reading-article">
+     <button class="mb-5 text-sm text-accent" onclick={backToList}>← Back to articles</button>
      <h3 class="mb-3 text-2xl font-semibold">{active.title}</h3>
      <p class="mb-5 text-xs text-muted">{active.published}</p>
-     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'Bu haber için özet bulunmuyor.'}</p>
-     {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Kaynağında oku ↗</a>{/if}
+     <p class="whitespace-pre-wrap break-words leading-relaxed text-muted">{fullText && active.contentText ? active.contentText : active.summary.replace(/<[^>]*>/g, ' ').trim() || 'No summary available for this article.'}</p>
+     {#if active.url}<a class="mt-6 inline-block text-sm font-medium text-accent underline" href={active.url} target="_blank" rel="noopener noreferrer">Read at source ↗</a>{/if}
     </article>
    {:else if articles.length}
-    <button class="mb-4 text-sm text-accent" onclick={markRead}>{selected ? 'Bu kaynağı okundu işaretle' : categoryFilter !== null ? 'Bu kategoriyi okundu işaretle' : 'Tüm haberleri okundu işaretle'}</button>
+    <button class="mb-4 text-sm text-accent" onclick={markRead}>{selected ? 'Mark feed as read' : categoryFilter !== null ? 'Mark category as read' : 'Mark all as read'}</button>
     <div class="space-y-3">{#each articles as article (article.id)}
      <button style={`--custom-contextmenu: article; --custom-contextmenu-data: ${article.id}`} class="reader-card block w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-accent" onclick={() => openArticle(article)}>
       <p class="mb-2 text-xs text-muted">{feeds.find(f => f.id===article.feedId)?.title} · {article.published}</p>
-      <h3 class="font-semibold leading-snug" class:opacity-60={article.isRead}>{!article.isRead ? '● ' : ''}{article.title}{article.saved ? ' · Kaydedildi' : ''}</h3>
+      <h3 class="font-semibold leading-snug" class:opacity-60={article.isRead}>{!article.isRead ? '● ' : ''}{article.title}{article.saved ? ' · Saved' : ''}</h3>
      </button>
     {/each}</div>
-    {#if hasMore}<button class="mt-5 text-sm text-accent" disabled={paging} onclick={nextPage}>{paging ? 'Yükleniyor…' : 'Daha fazla haber'}</button>{/if}
-   {:else}<div class="rounded-xl border border-dashed border-line p-12 text-center"><h3 class="mb-2 font-medium">Henüz haber yok</h3><p class="text-sm text-muted">Haberleri indirmek için bir RSS veya Atom adresi ekleyin.</p></div>{/if}
+    {#if hasMore}<button class="mt-5 text-sm text-accent" disabled={paging} onclick={nextPage}>{paging ? 'Loading…' : 'Load more articles'}</button>{/if}
+   {:else}<div class="rounded-xl border border-dashed border-line p-12 text-center"><h3 class="mb-2 font-medium">No articles yet</h3><p class="text-sm text-muted">Add an RSS or Atom feed URL to fetch articles.</p></div>{/if}
    {/if}
    </div>
    {/key}
@@ -305,53 +331,56 @@
 </div>
 
 <dialog bind:this={addDialog} class="add-dialog">
- <div class="dialog-heading"><h2>Kaynak ekle</h2><button type="button" onclick={() => addDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
- <p>Hazır bir kaynak seçin veya bir besleme / GitHub depo adresi ekleyin.</p>
- <label for="new-category">Kategori (isteğe bağlı)</label>
- <input id="new-category" list="category-names" maxlength="80" bind:value={newCategory} placeholder="Örn. Teknoloji" disabled={busy} />
- <div class="source-modes" role="group" aria-label="Kaynak ekleme yöntemi">
-  <button aria-pressed={sourceMode==='suggested'} onclick={() => sourceMode='suggested'}>Hazır kaynaklar</button>
-  <button aria-pressed={sourceMode==='address'} onclick={() => sourceMode='address'}>Adres / GitHub</button>
+ <div class="dialog-heading"><h2>Add feed</h2><button type="button" onclick={() => addDialog?.close()} aria-label="Close dialog">×</button></div>
+ <p>Pick a suggested feed or enter a site, feed, or GitHub repository URL.</p>
+ <label for="new-category">Category (optional)</label>
+ <input id="new-category" list="category-names" maxlength="80" bind:value={newCategory} placeholder="e.g. Tech" disabled={busy} />
+ <div class="source-modes" role="group" aria-label="Add feed method">
+  <button aria-pressed={sourceMode==='suggested'} onclick={() => sourceMode='suggested'}>Suggested feeds</button>
+  <button aria-pressed={sourceMode==='address'} onclick={() => sourceMode='address'}>URL / GitHub</button>
  </div>
  {#if sourceMode==='suggested'}
   <div class="suggestions">
    {#each suggestedSources as suggestion (suggestion.url)}
     {@const exists = feeds.some(f => f.url.toLowerCase()===suggestion.url.toLowerCase())}
-    <button class="suggestion" disabled={busy || exists} onclick={() => add(suggestion.url,true)} aria-label={`${suggestion.name}: ${exists ? 'Eklendi' : 'Kaynak ekle'}`}>
-     <span class="suggestion-mark" aria-hidden="true">{suggestion.mark}</span><span class="suggestion-name"><strong>{suggestion.name}</strong><span>{suggestion.description}</span></span><span class="suggestion-action">{exists ? 'Eklendi' : busy ? '…' : '＋'}</span>
+    <button class="suggestion" disabled={busy || exists} onclick={() => add(suggestion.url,true)} aria-label={`${suggestion.name}: ${exists ? 'Added' : 'Add feed'}`}>
+     <span class="suggestion-mark" aria-hidden="true">{suggestion.mark}</span><span class="suggestion-name"><strong>{suggestion.name}</strong><span>{suggestion.description}</span></span><span class="suggestion-action">{exists ? 'Added' : busy ? '…' : '＋'}</span>
     </button>
    {/each}
   </div>
   {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
  {:else}
  <form onsubmit={(event) => { event.preventDefault(); add(address,true); }}>
-  <label for="feed-url">RSS, Atom veya GitHub deposu</label>
-  <input bind:this={feedInput} id="feed-url" type="text" required bind:value={address} placeholder="https://… veya owner/repo" autocomplete="off" spellcheck="false" disabled={busy} />
-  {#if githubAddress}<div class="github-options"><label for="github-kind">GitHub takibi</label><select id="github-kind" bind:value={githubKind} disabled={busy}><option value="releases">Sürümler</option><option value="commits">Commitler</option><option value="tags">Etiketler</option></select>{#if githubKind==='commits'}<label for="github-branch">Dal adı</label><input id="github-branch" bind:value={githubBranch} placeholder="main" required disabled={busy} />{/if}</div>{/if}
-  <p class="address-help">GitHub için örneğin <button type="button" onclick={() => address='wailsapp/wails'}>wailsapp/wails</button> yazın. Depo adresinden sürüm, commit veya etiket takibi seçebilirsiniz. Herkese açık depolar desteklenir.</p>
+  <label for="feed-url">Site, RSS/Atom, YouTube, Medium, or GitHub URL</label>
+  <input bind:this={feedInput} id="feed-url" oninput={()=>discoveredSources=[]} type="text" required bind:value={address} placeholder="https://example.com or owner/repo" autocomplete="off" spellcheck="false" disabled={busy} />
+  {#if githubAddress}<div class="github-options"><label for="github-kind">GitHub tracking</label><select id="github-kind" bind:value={githubKind} disabled={busy}><option value="releases">Releases</option><option value="commits">Commits</option><option value="tags">Tags</option></select>{#if githubKind==='commits'}<label for="github-branch">Branch name</label><input id="github-branch" bind:value={githubBranch} placeholder="main" required disabled={busy} />{/if}</div>{/if}
+  <p class="address-help">For GitHub, enter a repo such as <button type="button" onclick={() => address='wailsapp/wails'}>wailsapp/wails</button> to track releases, commits, or tags. Public repositories are supported.</p>
   {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
-  <button class="dialog-submit" disabled={busy}>{busy ? 'İndiriliyor…' : 'Kaynak ekle'}</button>
+  {#if discoveredSources.length}<fieldset class="discovered"><legend>Select a feed</legend>{#each discoveredSources as source}<button type="button" disabled={busy} onclick={()=>add(source.url,true,true)}>{source.title}<small>{source.url}</small></button>{/each}</fieldset>{/if}
+  <button class="dialog-submit" disabled={busy}>{busy ? 'Fetching…' : 'Add feed'}</button>
  </form>
  {/if}
 </dialog>
 
 <datalist id="category-names">{#each categories as category}<option value={category}></option>{/each}</datalist>
 <dialog bind:this={categoryDialog} class="add-dialog">
- <div class="dialog-heading"><h2>Kaynak düzenle</h2><button type="button" onclick={() => categoryDialog?.close()} aria-label="Pencereyi kapat">×</button></div>
- <p>Kategori seçin veya yeni bir ad yazın. Boş bırakırsanız kaynak kategorisiz olur.</p>
+ <div class="dialog-heading"><h2>Edit feed</h2><button type="button" onclick={() => categoryDialog?.close()} aria-label="Close dialog">×</button></div>
+ <p>Choose a category or type a new name. Leave blank to mark the feed as uncategorized.</p>
  <form onsubmit={(event) => { event.preventDefault(); saveCategory(); }}>
-  <label for="editing-feed">Kaynak</label>
+  <label for="editing-feed">Feed</label>
   <select id="editing-feed" bind:value={editingFeed} disabled={savingCategory} onchange={() => { const feed=feeds.find(f=>f.id===editingFeed); editingCategory=feed?.category ?? ''; editingTitle=feed?.title ?? ''; }}>
    {#each feeds as feed (feed.id)}<option value={feed.id}>{feed.title}</option>{/each}
   </select>
-  <label for="editing-title">Görünen ad</label><input id="editing-title" maxlength="160" bind:value={editingTitle} disabled={savingCategory} placeholder="Boş bırakırsanız beslemenin adı kullanılır" />
-  <label for="editing-category">Kategori</label><input id="editing-category" maxlength="80" list="category-names" bind:value={editingCategory} disabled={savingCategory} />
+  <label for="editing-title">Display title</label><input id="editing-title" maxlength="160" bind:value={editingTitle} disabled={savingCategory} placeholder="Leave blank to use the feed's own title" />
+  <label for="editing-category">Category</label><input id="editing-category" maxlength="80" list="category-names" bind:value={editingCategory} disabled={savingCategory} />
   {#if categoryError}<p role="alert" class="text-danger">{categoryError}</p>{/if}
-  <button class="dialog-submit" disabled={savingCategory || !editingFeed}>{savingCategory ? 'Kaydediliyor…' : 'Kaydet'}</button>
+  <button class="dialog-submit" disabled={savingCategory || !editingFeed}>{savingCategory ? 'Saving…' : 'Save'}</button>
  </form>
 </dialog>
 
 <style>
+ .discovered{margin-top:18px;border:1px solid var(--line);border-radius:8px;padding:12px;}.discovered legend{font-size:12px;color:var(--muted);}.discovered button{display:block;text-align:left;width:100%;padding:10px;font-size:12px;color:var(--accent);}.discovered small{display:block;color:var(--muted);font-size:10px;overflow-wrap:anywhere;margin-top:5px;}.dedupe-control{display:flex;gap:7px;align-items:center;}.dedupe-control input{border-radius:4px;background:var(--surface);color:var(--accent);border-color:var(--line);}
+
  .github-options { margin:18px 0; } .github-options select { margin-bottom:10px; } #editing-title { margin-bottom:18px; }
  .library-search { display:flex; gap:12px; margin-bottom:24px; } .library-search input { flex:1; min-width:0; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:10px 12px; font-size:13px; } .library-search button { color:var(--accent); font-size:13px; }
  .reader-settings { display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin-bottom:20px; color:var(--muted); font-size:12px; } .reader-settings button { color:var(--accent); } .reader-settings select { margin-left:8px; padding:5px 25px 5px 8px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:6px; font-size:12px; }

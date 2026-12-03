@@ -14,23 +14,31 @@ import (
 )
 
 type Feed struct {
-	LastChecked string `json:"lastChecked"`
-	LastError   string `json:"lastError"`
-	Category    string `json:"category"`
-	ID          int64  `json:"id"`
-	URL         string `json:"url"`
-	Title       string `json:"title"`
+	LastNewArticle string `json:"lastNewArticle"`
+	Paused         bool   `json:"paused"`
+	LastSuccess    string `json:"lastSuccess"`
+	ErrorCount     int    `json:"errorCount"`
+	NextRetry      string `json:"nextRetry"`
+	LastChecked    string `json:"lastChecked"`
+	LastError      string `json:"lastError"`
+	Category       string `json:"category"`
+	ID             int64  `json:"id"`
+	URL            string `json:"url"`
+	Title          string `json:"title"`
 }
 type Article struct {
-	IsRead      bool   `json:"isRead"`
-	Saved       bool   `json:"saved"`
-	ContentText string `json:"contentText"`
-	ID          int64  `json:"id"`
-	FeedID      int64  `json:"feedId"`
-	Title       string `json:"title"`
-	URL         string `json:"url"`
-	Summary     string `json:"summary"`
-	Published   string `json:"published"`
+	CanonicalKey string  `json:"canonicalKey"`
+	LastOpened   string  `json:"lastOpened"`
+	Progress     float64 `json:"progress"`
+	IsRead       bool    `json:"isRead"`
+	Saved        bool    `json:"saved"`
+	ContentText  string  `json:"contentText"`
+	ID           int64   `json:"id"`
+	FeedID       int64   `json:"feedId"`
+	Title        string  `json:"title"`
+	URL          string  `json:"url"`
+	Summary      string  `json:"summary"`
+	Published    string  `json:"published"`
 }
 
 type feedDocument struct {
@@ -76,6 +84,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateLibrary(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateWorkspace(ctx, db); err != nil {
+		return err
+	}
 	return s.initSearch(ctx, db)
 }
 
@@ -83,7 +94,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error FROM feeds ORDER BY title, id")
+	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error,paused,last_success,error_count,next_retry,last_new_article FROM feeds ORDER BY title, id")
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +102,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	feeds := []Feed{}
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError); err != nil {
+		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.LastNewArticle); err != nil {
 			return nil, err
 		}
 		feeds = append(feeds, f)
@@ -123,12 +134,19 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	}
 	defer func() {
 		if retErr != nil {
-			_, _ = s.db.Exec("UPDATE feeds SET last_checked=?,last_error=? WHERE url=?", time.Now().UTC().Format(time.RFC3339), retErr.Error(), address)
+			var failures int
+			_ = s.db.QueryRow("SELECT error_count FROM feeds WHERE url=?", address).Scan(&failures)
+			shift := failures
+			if shift > 6 {
+				shift = 6
+			}
+			delay := time.Minute * time.Duration(1<<shift)
+			_, _ = s.db.Exec("UPDATE feeds SET last_checked=?,last_error=?,error_count=error_count+1,next_retry=? WHERE url=?", time.Now().UTC().Format(time.RFC3339), retErr.Error(), time.Now().UTC().Add(delay).Format(time.RFC3339), address)
 		}
 	}()
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return Feed{}, errors.New("geçerli bir HTTP veya HTTPS besleme adresi girin")
+		return Feed{}, errors.New("enter a valid HTTP or HTTPS feed URL")
 	}
 	u.Fragment = ""
 	address = u.String()
@@ -141,11 +159,11 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	req.Header.Set("User-Agent", "Fluxus/0.1 RSS Reader")
 	response, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
-		return Feed{}, fmt.Errorf("besleme indirilemedi: %w", err)
+		return Feed{}, fmt.Errorf("failed to fetch feed: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return Feed{}, fmt.Errorf("besleme HTTP %d döndürdü", response.StatusCode)
+		return Feed{}, fmt.Errorf("feed returned HTTP %d", response.StatusCode)
 	}
 	const maxSize = 5 << 20
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxSize+1))
@@ -153,11 +171,11 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		return Feed{}, err
 	}
 	if len(body) > maxSize {
-		return Feed{}, errors.New("besleme 5 MB sınırını aşıyor")
+		return Feed{}, errors.New("feed exceeds the 5 MB limit")
 	}
 	var doc feedDocument
 	if err := xml.Unmarshal(body, &doc); err != nil {
-		return Feed{}, fmt.Errorf("besleme XML okunamadı: %w", err)
+		return Feed{}, fmt.Errorf("failed to parse feed XML: %w", err)
 	}
 	title, items := doc.Channel.Title, doc.Channel.Items
 	switch doc.XMLName.Local {
@@ -165,7 +183,7 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	case "feed":
 		title, items = doc.Title, doc.Entries
 	default:
-		return Feed{}, errors.New("adres RSS veya Atom beslemesi içermiyor")
+		return Feed{}, errors.New("URL does not contain an RSS or Atom feed")
 	}
 	if strings.TrimSpace(title) == "" {
 		title = u.Host
@@ -188,6 +206,7 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		}
 		f.Category = *category
 	}
+	newArticles := 0
 	for _, item := range items {
 		link := ""
 		for _, l := range item.Links {
@@ -201,13 +220,40 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		if identity == "" {
 			continue
 		}
+		var existing int
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM articles WHERE feed_id=? AND identity=?", f.ID, identity).Scan(&existing); err != nil {
+			return Feed{}, err
+		}
 		summary := first(item.Description, item.Summary, item.Content)
-		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published) VALUES(?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published`, f.ID, identity, first(item.Title, "Başlıksız"), link, summary, first(item.Date, item.Published, item.Updated))
+		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published,canonical_key) VALUES(?,?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published,canonical_key=excluded.canonical_key`, f.ID, identity, first(item.Title, "Untitled"), link, summary, first(item.Date, item.Published, item.Updated), canonicalArticleKey(link, f.ID, identity))
 		if err != nil {
 			return Feed{}, err
 		}
+		if existing == 0 {
+			newArticles++
+			var articleID int64
+			if err = tx.QueryRowContext(ctx, "SELECT id FROM articles WHERE feed_id=? AND identity=?", f.ID, identity).Scan(&articleID); err != nil {
+				return Feed{}, err
+			}
+			// A newly discovered copy belongs to the existing logical article.
+			if _, err = tx.ExecContext(ctx, `UPDATE articles SET (is_read,saved,progress,content_text,last_opened)=(
+ SELECT is_read,saved,progress,content_text,last_opened FROM articles source
+ WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id
+ ORDER BY source.last_opened DESC,source.id DESC LIMIT 1)
+ WHERE id=? AND canonical_key!='' AND EXISTS(SELECT 1 FROM articles source WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id)`, articleID); err != nil {
+				return Feed{}, err
+			}
+			if err = queueArticleNotifications(ctx, tx, articleID, f.ID, item.Title, summary); err != nil {
+				return Feed{}, err
+			}
+		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE feeds SET last_checked=?,last_error='' WHERE id=?", time.Now().UTC().Format(time.RFC3339), f.ID); err != nil {
+	if newArticles > 0 {
+		if _, err = tx.ExecContext(ctx, "UPDATE feeds SET last_new_article=? WHERE id=?", time.Now().UTC().Format(time.RFC3339), f.ID); err != nil {
+			return Feed{}, err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE feeds SET last_checked=?,last_success=?,last_error='',error_count=0,next_retry='' WHERE id=?", time.Now().UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339), f.ID); err != nil {
 		return Feed{}, err
 	}
 	if err = tx.Commit(); err != nil {

@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -17,9 +19,13 @@ import (
 // DatabaseService owns the application's SQLite connection pool.
 // Add domain-specific queries here rather than exposing arbitrary SQL to the UI.
 type DatabaseService struct {
-	path string
-	db   *sql.DB
-	fts  bool
+	path              string
+	db                *sql.DB
+	fts               bool
+	notifier          *notifications.NotificationService
+	notificationMu    sync.Mutex
+	notificationReady bool
+	notificationErr   error
 }
 
 type DatabaseInfo struct {
@@ -27,7 +33,7 @@ type DatabaseInfo struct {
 	Version string `json:"version"`
 }
 
-func (s *DatabaseService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+func (s *DatabaseService) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	path := s.path
 	if path == "" {
 		dir, err := os.UserConfigDir()
@@ -72,14 +78,24 @@ func (s *DatabaseService) ServiceStartup(ctx context.Context, _ application.Serv
 		return fmt.Errorf("initialize feeds: %w", err)
 	}
 	s.path, s.db = path, db
+	s.notificationReady = false
+	if s.notifier != nil {
+		s.notificationErr = s.notifier.ServiceStartup(ctx, options)
+		s.notificationReady = s.notificationErr == nil
+	}
 	return nil
 }
 
 func (s *DatabaseService) ServiceShutdown() error {
+	var notificationErr error
+	if s.notificationReady {
+		notificationErr = s.notifier.ServiceShutdown()
+		s.notificationReady = false
+	}
 	if s.db == nil {
 		return nil
 	}
-	return s.db.Close()
+	return errors.Join(s.db.Close(), notificationErr)
 }
 
 // Info confirms that SQLite is connected and reports its version and file path.

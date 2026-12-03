@@ -19,7 +19,7 @@ func (s *DatabaseService) initSearch(ctx context.Context, db *sql.DB) error {
 	}
 	if !s.fts {
 		if existing > 0 {
-			return errors.New("bu veritabanı için -tags sqlite_fts5 ile derleyin")
+			return errors.New("build with -tags sqlite_fts5 to open this database")
 		}
 		return nil
 	}

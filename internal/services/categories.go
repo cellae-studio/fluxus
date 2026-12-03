@@ -39,7 +39,7 @@ func migrateCategories(ctx context.Context, db *sql.DB) error {
 func validateCategory(category string) (string, error) {
 	category = strings.TrimSpace(category)
 	if utf8.RuneCountInString(category) > 80 {
-		return "", errors.New("kategori en fazla 80 karakter olabilir")
+		return "", errors.New("category must be 80 characters or fewer")
 	}
 	return category, nil
 }
@@ -60,7 +60,7 @@ func (s *DatabaseService) SetFeedCategory(feedID int64, category string) error {
 		return err
 	}
 	if count == 0 {
-		return errors.New("kaynak bulunamadı")
+		return errors.New("feed not found")
 	}
 	return nil
 }

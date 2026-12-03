@@ -8,6 +8,6 @@ export function extractArticle(markup: string): string {
   .map(node => node.textContent?.replace(/\s+/g,' ').trim() ?? '')
   .filter(text => root ? text.length > 0 : text.length > 80);
  const text = paragraphs.join('\n\n');
- if (text.length < 150) throw new Error('Bu sayfadan makale metni çıkarılamadı. Kaynağında okuyabilirsiniz.');
+ if (text.length < 150) throw new Error('Could not extract article text from this page. Try opening the original link.');
  return text;
 }

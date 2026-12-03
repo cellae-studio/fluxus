@@ -10,9 +10,13 @@ export {
 
 export type {
     Article,
+    BackupInfo,
     DatabaseInfo,
+    DiscoveredSource,
     Feed,
     FeedCount,
+    NotificationRule,
     OPMLSource,
-    ReaderStats
+    ReaderStats,
+    SavedView
 } from "./models.js";

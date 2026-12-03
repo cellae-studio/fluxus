@@ -1,50 +1,50 @@
 # fluxus
 
-Wails 3.0.0, SvelteKit 3, Svelte 5, TypeScript ve Tailwind CSS 4 ile oluşturulmuş masaüstü uygulaması.
-Resmî Svelte başlangıç şablonundaki Go selamlama servisini ve zaman olayını içerir.
+Desktop RSS reader built with Wails 3.0.0, SvelteKit 3, Svelte 5, TypeScript, and Tailwind CSS 4.
+Includes the Go greeting service and time event from the official Svelte starter template.
 
-## Geliştirme
+## Development
 
-Go 1.26+, Node.js 22.17+ (Node.js 26 önerilir), npm ve Wails 3 CLI gerekir.
+Requires Go 1.26+, Node.js 22.17+ (Node.js 26 recommended), npm, and the Wails 3 CLI.
 
 ```sh
 cd fluxus
 wails3 dev
 ```
 
-İlk çalıştırmada bağımlılıklar indirilir ve TypeScript bağlamaları
-`frontend/bindings/` altında üretilir. İnternet erişimi gerekir.
+The first run downloads dependencies and generates TypeScript bindings under
+`frontend/bindings/`. Internet access is required.
 
-## SvelteKit ve Tailwind
+## SvelteKit and Tailwind
 
-SvelteKit, Wails WebView içinde istemci tarafında çalışır (`ssr = false`).
-Statik adaptör `frontend/dist/index.html` girişini ve uygulama dosyalarını üretir;
-Wails bunları Go uygulamasına gömer. Backend işlemleri Go servisleri üzerinden yapılır.
-SvelteKit sunucu uç noktaları ve sunucu form eylemleri bu masaüstü yapısında kullanılmaz.
+SvelteKit runs client-side inside the Wails WebView (`ssr = false`).
+The static adapter writes `frontend/dist/index.html` and the app bundle, which
+Wails embeds into the Go binary. Backend work goes through Go services.
+SvelteKit server endpoints and server form actions are not used in this desktop setup.
 
-Tailwind sınıfları `.svelte` dosyalarında doğrudan kullanılabilir:
+Tailwind classes work directly in `.svelte` files:
 
 ```svelte
 <h1 class="text-3xl font-bold">fluxus</h1>
 ```
 
-Global CSS ve Tailwind eklentileri `frontend/src/app.css` içinde tanımlanır.
+Global CSS and Tailwind plugins live in `frontend/src/app.css`.
 
 ## SQLite
 
-`github.com/mattn/go-sqlite3` sürücüsü `database/sql` üzerinden kullanılır.
-`DatabaseService`, Wails açılışında bağlantıyı doğrular ve kapanışta kapatır.
-Veritabanı `os.UserConfigDir()/fluxus/fluxus.db` altında tutulur:
+Uses `github.com/mattn/go-sqlite3` via `database/sql`.
+`DatabaseService` verifies the connection on Wails startup and closes it on shutdown.
+The database is stored at `os.UserConfigDir()/fluxus/fluxus.db`:
 
 - macOS: `~/Library/Application Support/fluxus/fluxus.db`
 - Windows: `%AppData%/fluxus/fluxus.db`
-- Linux: `$XDG_CONFIG_HOME/fluxus/fluxus.db` (varsayılan `~/.config/fluxus/fluxus.db`)
+- Linux: `$XDG_CONFIG_HOME/fluxus/fluxus.db` (defaults to `~/.config/fluxus/fluxus.db`)
 
-WAL modu, foreign key kontrolü ve 5 saniyelik kilit bekleme süresi açıktır.
-Bağlantı havuzu tek bağlantıyla çalışır. Uygulamaya özel tablolar ve sorgular
-`internal/services/database.go` içinde eklenebilir; başlangıçta uygulama tablosu oluşturulmaz.
+WAL mode, foreign key checks, and a 5-second busy timeout are enabled.
+The connection pool uses a single connection. App tables and queries can be added
+in `internal/services/database.go`; no application tables are created by default at startup.
 
-Svelte tarafında, Wails içinden bağlantı bilgilerini okumak için:
+To read connection info from Svelte inside Wails:
 
 ```ts
 import { DatabaseService } from '#lib/services/backend.js';
@@ -52,100 +52,100 @@ import { DatabaseService } from '#lib/services/backend.js';
 const { path, version } = await DatabaseService.Info();
 ```
 
-Bu çağrı Wails WebView içinde çalışır. Düz tarayıcı önizlemesi Go servisine erişemez.
+This call only works inside the Wails WebView. A plain browser preview cannot reach the Go service.
 
-Sürücü **CGO_ENABLED=1** ve C derleyicisi gerektirir. macOS'ta Xcode Command Line
-Tools kullanılır. Windows derlemesinde de CGO varsayılan olarak açıktır;
-macOS/Linux üzerinden Windows'a çapraz derleme Wails Docker aracını gerektirir.
-Docker sunucu derlemesi için CGO uyumlu imajlar kullanılmalıdır:
+The driver requires **CGO_ENABLED=1** and a C compiler. On macOS, Xcode Command Line
+Tools provide it. Windows builds enable CGO by default; cross-compiling to Windows
+from macOS or Linux requires the Wails Docker setup.
+Docker server builds must use CGO-compatible images:
 
 ```sh
 wails3 task build:docker CGO_ENABLED=1 GO_IMAGE=golang:bookworm RUNTIME_IMAGE=gcr.io/distroless/base-debian12
 ```
 
-Veritabanı testleri geçici dizinlerde çalışır; gerçek uygulama dosyasını değiştirmez:
+Database tests run in temporary directories and do not touch the real application file:
 
 ```sh
 CGO_ENABLED=1 go test ./...
 ```
 
-[Sürücü belgeleri](https://github.com/mattn/go-sqlite3)
+[Driver documentation](https://github.com/mattn/go-sqlite3)
 
-## Derleme
+## Build
 
 ```sh
 wails3 build
 ```
 
-Çıktı: `bin/fluxus` (Windows'ta `bin/fluxus.exe`). macOS `.app` paketi için:
+Output: `bin/fluxus` (`bin/fluxus.exe` on Windows). For the macOS `.app` bundle:
 
 ```sh
 wails3 package
 ```
 
-Çıktı: `bin/fluxus.app`.
+Output: `bin/fluxus.app`.
 
-Bağlamalar üretildikten sonra frontend tip kontrolü:
+Run frontend type checking after bindings are generated:
 
 ```sh
 cd frontend
 npm run check
 ```
 
-## Dosya yapısı
+## File structure
 
 ```text
 fluxus/
-├── main.go                     # Giriş noktası ve gömülü frontend dosyaları
+├── main.go                     # Entry point and embedded frontend assets
 ├── internal/
-│   ├── desktop/app.go           # Wails kurulumu, pencere ve uygulama olayları
+│   ├── desktop/app.go          # Wails setup, window, and application events
 │   └── services/
-│       ├── database.go         # SQLite bağlantısı ve yaşam döngüsü
-│       ├── database_test.go    # SQLite kalıcılık ve hata senaryoları
-│       └── greet.go            # Örnek Go servisi
+│       ├── database.go         # SQLite connection and lifecycle
+│       ├── database_test.go    # SQLite persistence and error cases
+│       └── greet.go            # Sample Go service
 ├── frontend/
-│   ├── bindings/               # Wails tarafından üretilen TypeScript kodu
+│   ├── bindings/               # TypeScript bindings generated by Wails
 │   ├── src/
-│   │   ├── app.html            # HTML kabuğu
-│   │   ├── app.css             # Global CSS ve Tailwind
+│   │   ├── app.html            # HTML shell
+│   │   ├── app.css             # Global CSS and Tailwind
 │   │   ├── lib/
-│   │   │   ├── assets/         # Bileşenlerle içe aktarılan görseller
-│   │   │   ├── components/     # Svelte arayüz bileşenleri
-│   │   │   └── services/       # Go servislerine erişim
-│   │   └── routes/             # SvelteKit sayfaları ve ortak düzen
-│   ├── static/                 # Doğrudan URL ile sunulan dosyalar
-│   └── vite.config.ts          # SvelteKit, Tailwind ve Wails eklentileri
-├── build/                      # Platform yapılandırmaları, ikonlar ve paketleme
-├── Taskfile.yml                # Geliştirme, derleme ve paketleme görevleri
+│   │   │   ├── assets/         # Images imported by components
+│   │   │   ├── components/     # Svelte UI components
+│   │   │   └── services/       # Access to Go services
+│   │   └── routes/             # SvelteKit pages and shared layout
+│   ├── static/                 # Files served directly by URL
+│   └── vite.config.ts          # SvelteKit, Tailwind, and Wails plugins
+├── build/                      # Platform configs, icons, and packaging
+├── Taskfile.yml                # Development, build, and packaging tasks
 ├── go.mod
 └── go.sum
 ```
 
-`frontend/bindings/` elle düzenlenmez. Go servislerini taşıdıktan veya
-metotlarını değiştirdikten sonra `wails3 build` ya da `wails3 dev` ile yeniden
-üretilir. UI bileşenleri bunlara `#lib/services/backend.js` üzerinden erişir.
+Do not edit `frontend/bindings/` by hand. It is regenerated by `wails3 build` or
+`wails3 dev` after moving Go services or changing their methods. UI components
+access them through `#lib/services/backend.js`.
 
-`frontend/dist/`, `frontend/.svelte-kit/`, `frontend/node_modules/` ve `bin/`
-üretilen dosyalardır; Git'e eklenmez. Platformlara ait `build/` dosyaları kaynak
-olarak tutulur.
+`frontend/dist/`, `frontend/.svelte-kit/`, `frontend/node_modules/`, and `bin/`
+are generated outputs and are not tracked in Git. Platform files under `build/`
+are kept in source control.
 
-[Wails başlangıç kılavuzu](https://wails.io/quick-start/first-app/)
+[Wails quick-start guide](https://wails.io/quick-start/first-app/)
 
-## GitHub Actions ve sürümler
+## GitHub Actions and releases
 
 [Build and Release](https://github.com/cellae-studio/fluxus/actions/workflows/build.yml)
-`main` push'larında, PR'larda ve elle tetiklendiğinde dört hedefi derler:
+builds four targets on pushes to `main`, pull requests, and manual runs:
 
-- macOS Apple Silicon (`darwin-arm64`) ve Intel (`darwin-amd64`): `.app` içeren ZIP.
-- Windows x64 (`windows-amd64`): taşınabilir `.exe` ZIP.
-- Linux x64 (`linux-amd64`): çalıştırılabilir dosya içeren `.tar.gz`.
+- macOS Apple Silicon (`darwin-arm64`) and Intel (`darwin-amd64`): ZIP containing `.app`.
+- Windows x64 (`windows-amd64`): portable `.exe` ZIP.
+- Linux x64 (`linux-amd64`): `.tar.gz` containing the executable.
 
-Her hedef CGO ile Wails üretim derlemesini, Go testlerini, `go vet` ve frontend
-tip kontrolünü çalıştırır. Çıktılar Actions artifact olarak 14 gün saklanır.
-Linux sürümü GTK4 ve WebKitGTK 6.0 gerektirir (Ubuntu 24.04+).
-macOS paketleri ad hoc imzalıdır; Apple Developer imzası/notarization içermez.
+Each target runs a production Wails build with CGO, Go tests, `go vet`, and frontend
+type checking. Artifacts are retained in Actions for 14 days.
+The Linux build requires GTK4 and WebKitGTK 6.0 (Ubuntu 24.04+).
+macOS bundles are ad hoc signed and do not include Apple Developer signing or notarization.
 
-Sürümün kaynağı `build/config.yml` dosyasıdır. Yeni sürüm için:
+The version source of truth is `build/config.yml`. To cut a new release:
 
 ```sh
 node scripts/version.mjs set 0.2.0
@@ -157,93 +157,142 @@ git tag -a v0.2.0 -m "Fluxus v0.2.0"
 git push origin main v0.2.0
 ```
 
-Sürüm aracı frontend paketini, lockfile'ı ve platform sürüm bilgilerini birlikte
-günceller. Kararlı `X.Y.Z` sürümleri desteklenir; etiket `vX.Y.Z` biçimindedir.
-Etiket ile metadata uyuşmazsa workflow derlemeye başlamadan durur.
+The version tool updates the frontend package, lockfile, and platform version
+metadata together. Stable `X.Y.Z` versions are supported, with `vX.Y.Z` tags.
+If the tag does not match the metadata, the workflow stops before building.
 
-Etiket push'u tüm hedefleri başarıyla derledikten sonra dört arşivi ve
-`SHA256SUMS` dosyasını bir taslak release'e yükler, ardından release'i yayımlar.
-İmzalama sırrı gerekmez; release işi yalnızca GitHub'ın `GITHUB_TOKEN` yetkisini
-kullanır. Yayımlanmış release yeniden çalıştırıldığında değiştirilmez.
+After a tag push builds all targets, it uploads the four archives and `SHA256SUMS`
+to a draft release and then publishes it. No signing secrets are required; the
+release job only uses GitHub's `GITHUB_TOKEN`. Re-running a published release
+does not modify it.
 
-## Logo ve uygulama ikonları
+## Logo and app icons
 
-Logo kaynakları `build/fluxus.png` ve `build/fluxus.svg` dosyalarıdır.
-PNG masaüstü uygulama ikonlarını, SVG arayüz logosunu ve favicon'u sağlar.
-Frontend geliştirme/derleme komutları kaynakları otomatik eşitler.
+The logo sources are `build/fluxus.png` and `build/fluxus.svg`.
+The PNG provides desktop app icons; the SVG provides the UI logo and favicon.
+Frontend dev and build commands sync these copies automatically:
 
 ```sh
 node scripts/sync-branding.mjs
 wails3 task common:generate:icons
 ```
 
-`build/appicon.png`, `build/ios/icon.png` ve
-`frontend/src/lib/assets/fluxus.svg` eşitlenen kopyalardır. Logo güncellemelerini
-`build/fluxus.*` kaynaklarında yapın. macOS `.icns` ve Windows `.ico` dosyaları
-Wails tarafından üretilir.
+`build/appicon.png`, `build/ios/icon.png`, and `frontend/src/lib/assets/fluxus.svg`
+are synced copies. Make logo edits in `build/fluxus.*`. macOS `.icns` and
+Windows `.ico` files are generated by Wails.
 
-### Masaüstü menüleri
+### Desktop menus
 
-Uygulama menüsü macOS menü çubuğunda, Windows ve Linux pencere menüsünde görünür.
-Standart düzenleme, pencere, yakınlaştırma ve tam ekran işlemleri yerel Wails menü rollerini kullanır.
+The application menu appears in the macOS menu bar and in the window menu bar on
+Windows and Linux. Standard edit, window, zoom, and fullscreen actions use native
+Wails menu roles.
 
-| İşlem | macOS | Windows / Linux |
+| Action | macOS | Windows / Linux |
 | --- | --- | --- |
-| Kaynak ekle | ⌘N | Ctrl+N |
-| Seçili kaynağı yenile (tüm haberlerde tüm kaynaklar) | ⌘R | Ctrl+R |
-| Tüm kaynakları yenile | ⌘⇧R | Ctrl+Shift+R |
-| Tüm haberler | ⌘1 | Ctrl+1 |
-| Haber listesine dön | Alt+← | Alt+← |
+| Add feed | ⌘N | Ctrl+N |
+| Refresh selected feed (or all in All articles) | ⌘R | Ctrl+R |
+| Refresh all feeds | ⌘⇧R | Ctrl+Shift+R |
+| All articles | ⌘1 | Ctrl+1 |
+| Back to article list | Alt+← | Alt+← |
 
-Haber ve kaynak satırlarında ayrıca sağ tık menüleri bulunur.
+Article and feed rows also have right-click context menus.
 
-### Hazır kaynaklar ve GitHub
+### Suggested feeds and GitHub
 
-**Kaynak ekle → Hazır kaynaklar** bölümünden Hacker News, Go Blog, GitHub Blog
-ve Wails/Svelte/Vite yayınlarını ekleyebilirsiniz. Kaynaklar seçildiğinde indirilir;
-uygulama açılışında kendiliğinden abonelik oluşturulmaz.
+Under **Add feed → Suggested feeds**, you can add Hacker News, Go Blog, GitHub Blog,
+and Wails/Svelte/Vite releases. Feeds are fetched when selected; no subscriptions are
+created automatically on startup.
 
-**Adres / GitHub** alanı RSS/Atom URL'lerinin yanında `wailsapp/wails` veya
-`https://github.com/wailsapp/wails` gibi herkese açık depo adreslerini kabul eder.
-Go servisi bunları `https://github.com/wailsapp/wails/releases.atom` adresine çevirir.
-Doğrudan commits/tags Atom adresleri de eklenebilir. GitHub hesabı bağlama ve özel
-depo erişimi bu sürümde bulunmaz. Güncellemeler Yenile komutuyla alınır.
+The **URL / GitHub** field accepts public repository addresses such as `wailsapp/wails`
+or `https://github.com/wailsapp/wails` alongside RSS/Atom URLs. The Go service
+resolves them to `https://github.com/wailsapp/wails/releases.atom`. Direct commits
+or tags Atom URLs also work. GitHub account linking and private repository access
+are not included in this version. Updates are fetched on refresh.
 
-### Kaynak kategorileri
+### Feed categories
 
-Kaynak eklerken kategori adı yazabilir veya mevcut kategorilerden seçebilirsiniz.
-**Kaynakları kategorize et** düğmesi kayıtlı bir kaynağın kategorisini değiştirir;
-boş kategori kaynağı **Kategorisiz** grubuna taşır. Kategori filtresi okuma masası
-ve kütüphanedeki haberleri süzer. Mevcut veritabanlarına kategori alanı açılışta
-eklenir; kaynak yenilemek kategori atamasını değiştirmez.
+You can type a category name or pick an existing one when adding a feed.
+**Edit feed** updates a saved feed's title and category; clearing the category moves
+the feed to **Uncategorized**. The category filter applies to both the Reading desk
+and the Library. Existing databases gain the category column on startup, and
+refreshing a feed keeps its assigned category.
 
-### Okuma ve kütüphane
+### Reading and library
 
-- Bir haberi açmak okundu işaretler. Haberdeki düğmelerle okunmadı işaretleyebilir
-  veya **Sonra oku** listesine kaydedebilirsiniz. **Göster** filtresi bu listeleri açar.
-- Yenileme aralığı elle, 5, 15, 30 veya 60 dakika olarak seçilir. Otomatik yenileme
-  uygulama açıkken çalışır. Kaynakların son kontrol zamanı ve hatası kütüphanede görünür.
-- Kütüphane araması başlık, özet ve indirilen metinde çalışır; sonuçlar 100'er kayıt
-  halinde yüklenir. Masaüstü build görevleri ve CI `sqlite_fts5` etiketiyle derlenir.
-  Doğrudan Go komutlarında `go test -tags sqlite_fts5 ./...` ve
-  `go build -tags sqlite_fts5` kullanın. FTS5 içeren veritabanı etiketsiz derlemeyle açılmaz.
-- **Tam metni indir**, web sayfasındaki makale paragraflarını metin olarak çıkarır ve
-  cihazda saklar. Uzak HTML veya JavaScript çalıştırılmaz. JavaScript gerektiren,
-  erişim kısıtlı veya makale yapısı bulunmayan sayfalarda kaynak bağlantısını kullanın.
-  Yazı boyutu ve okuma genişliği ayarları cihazda saklanır.
+- Opening an article marks it as read. Buttons inside the article let you mark it
+  unread or save it to **Read later**. The **Show** filter opens those lists.
+- Auto-refresh intervals can be set to manual, 5, 15, 30, or 60 minutes. Auto-refresh
+  runs while the app is open. Each feed's last check time and error status appear in
+  the Library.
+- Library search matches titles, summaries, and fetched full text, loading results in
+  batches of 100. Desktop build tasks and CI compile with `-tags sqlite_fts5`.
+  When running Go commands directly, use `go test -tags sqlite_fts5 ./...` and
+  `go build -tags sqlite_fts5`. Databases created with FTS5 cannot be opened by
+  builds without that tag.
+- **Fetch full text** extracts article paragraphs as plain text and stores them
+  locally. Remote HTML and JavaScript never run. For pages that require JavaScript,
+  have paywalls/restrictions, or lack article markup, use the original link. Font size
+  and reading width settings are saved on the device.
 
-### Abonelik yönetimi
+### Subscription management
 
-**Kaynak düzenle**, görünen adı ve kategoriyi değiştirir. Adı boş bırakmak beslemenin
-kendi adını kullanır. **Kaynak yönetimi**, seçili kaynakları kategoriye taşır veya
-haberleriyle birlikte siler; silme ayrı bir onay gerektirir.
+**Edit feed** changes a feed's display title and category. Leaving the title blank
+falls back to the feed's own title. **Manage feeds** moves selected feeds to a
+category or deletes them along with their articles; deletion requires confirmation.
 
-OPML içe/dışa aktarma kaynak adreslerini, adlarını ve kategorilerini taşır; haberleri,
-okundu bilgisini veya kaydedilmiş makaleleri taşımaz. Dışa aktarmada yerel dosya
-kaydetme penceresi açılır. İçe aktarmada mevcut kaynaklar atlanır, hatalar kaynak
-bazında gösterilir. Durdurma isteği, o anki indirme tamamlandıktan sonra uygulanır.
-Dosya sınırı 1 MB, aktarım başına kaynak sınırı 500'dür.
+OPML import and export carry feed URLs, titles, and categories, without articles,
+read state, or saved items. Export opens a native file save dialog. Import skips
+existing feeds and lists errors per feed. Stopping an import takes effect after the
+active request finishes. Limits are 1 MB per file and 500 feeds per import.
 
-GitHub depo eklerken **Sürümler**, **Commitler** veya **Etiketler** seçilebilir.
-Commit takibinde dal adını (örneğin `main` veya `master`) girin. Özel depo erişimi
-ve GitHub hesabındaki yıldızlı depoların topluca alınması bu sürümde yoktur.
+When adding a GitHub repository, you can track **Releases**, **Commits**, or **Tags**.
+Commit tracking requires a branch name such as `main` or `master`. Private
+repositories and bulk-importing starred GitHub repositories are not supported in this
+version.
+
+### Shortcuts and saved views
+
+`⌘/Ctrl+K` opens the command palette. `J/K` move between articles, `S` toggles Read
+later, `M` toggles read state, and `/` focuses library search. Letter shortcuts are
+disabled while typing in inputs or when a dialog is open.
+**Filters & tools → Saved views** saves the current feed, category, search query,
+view mode, and duplicate merging setting under a name. Saving with an existing name
+updates that view.
+
+**Merge duplicates** shows each article link once. Known tracking parameters
+(`utm_*`, `fbclid`, `gclid`) are stripped while content ID parameters are preserved.
+Merging applies at view time and does not delete stored article rows. Read and saved
+states update together across matching links.
+
+**Show → History** lists opened articles by most recently opened. For long articles,
+reading position is saved and restored when reopened.
+
+### Feed discovery and health
+
+If you enter a website URL when adding a feed, the page is scanned for RSS/Atom
+links. When multiple feeds are found, you can pick one. YouTube channel URLs
+(`/channel/UC…` or `@handle`) and Medium profile/publication URLs are supported.
+If a site blocks access, try entering its direct feed URL. Reddit discontinued RSS
+feeds on November 13, 2026, so Reddit URLs return an explanatory error.
+
+**Filters & tools → Feed health** shows the last successful check, last new article,
+error count, and earliest retry time. Failing feeds back off from 1 minute up to
+64 minutes. Retries run on the next scheduled auto-refresh round; **Check now**
+bypasses the backoff. Auto-refresh can be paused per feed.
+
+### Notifications and full backup
+
+**Notifications** lets you create rules by feed and/or matching phrase. Rules only
+trigger for newly stored articles; refreshing the same feed does not re-queue older
+items. Matching items in each refresh round are grouped into one desktop notification.
+Permission is requested via the **Allow notifications** button. macOS notifications
+require a packaged app with a valid bundle identifier; if the notification service
+is unavailable, the reader continues working. Windows and Linux require the OS
+notification service. Refreshing and notifications do not run while the app is closed.
+
+**Backup** exports feeds, all articles, fetched full text, read/saved status, reading
+positions, saved views, and notification rules as JSON. Device preferences such as
+theme, window layout, and refresh interval are excluded. The file limit is 100 MB.
+Restoring validates the file first and previews record counts, requiring explicit
+confirmation before replacing the current library. Changes apply in a single SQLite
+transaction so validation or write errors keep existing data intact.

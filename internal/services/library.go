@@ -13,8 +13,8 @@ func migrateLibrary(ctx context.Context, db *sql.DB) error {
 		name    string
 		columns map[string]string
 	}{
-		{"feeds", map[string]string{"custom_title": "TEXT NOT NULL DEFAULT ''", "last_checked": "TEXT NOT NULL DEFAULT ''", "last_error": "TEXT NOT NULL DEFAULT ''"}},
-		{"articles", map[string]string{"is_read": "INTEGER NOT NULL DEFAULT 0", "saved": "INTEGER NOT NULL DEFAULT 0", "content_text": "TEXT NOT NULL DEFAULT ''"}},
+		{"feeds", map[string]string{"last_new_article": "TEXT NOT NULL DEFAULT ''", "paused": "INTEGER NOT NULL DEFAULT 0", "last_success": "TEXT NOT NULL DEFAULT ''", "error_count": "INTEGER NOT NULL DEFAULT 0", "next_retry": "TEXT NOT NULL DEFAULT ''", "custom_title": "TEXT NOT NULL DEFAULT ''", "last_checked": "TEXT NOT NULL DEFAULT ''", "last_error": "TEXT NOT NULL DEFAULT ''"}},
+		{"articles", map[string]string{"canonical_key": "TEXT NOT NULL DEFAULT ''", "last_opened": "TEXT NOT NULL DEFAULT ''", "progress": "REAL NOT NULL DEFAULT 0", "is_read": "INTEGER NOT NULL DEFAULT 0", "saved": "INTEGER NOT NULL DEFAULT 0", "content_text": "TEXT NOT NULL DEFAULT ''"}},
 	} {
 		rows, err := db.QueryContext(ctx, "PRAGMA table_info("+table.name+")")
 		if err != nil {
@@ -56,7 +56,7 @@ func (s *DatabaseService) updateArticle(column string, id int64, value bool) err
 	if s.db == nil {
 		return errors.New("database is not initialized")
 	}
-	result, err := s.db.Exec("UPDATE articles SET "+column+"=? WHERE id=?", value, id)
+	result, err := s.db.Exec("UPDATE articles SET "+column+"=? WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))", value, id, id)
 	return changed(result, err)
 }
 func changed(result sql.Result, err error) error {
@@ -68,26 +68,22 @@ func changed(result sql.Result, err error) error {
 		return err
 	}
 	if n == 0 {
-		return errors.New("kayıt bulunamadı")
+		return errors.New("record not found")
 	}
 	return nil
 }
 func (s *DatabaseService) MarkFeedRead(id int64) error {
-	if s.db == nil {
-		return errors.New("database is not initialized")
-	}
-	_, err := s.db.Exec("UPDATE articles SET is_read=1 WHERE (?=0 OR feed_id=?)", id, id)
-	return err
+	return s.MarkLibraryRead(id, nil)
 }
 
-const articleColumns = `a.id,a.feed_id,a.title,a.url,a.summary,a.published,a.is_read,a.saved,a.content_text`
+const articleColumns = `a.id,a.feed_id,a.title,a.url,a.summary,a.published,a.is_read,a.saved,a.content_text,a.canonical_key,a.last_opened,a.progress`
 
 func readArticles(rows *sql.Rows) ([]Article, error) {
 	defer rows.Close()
 	result := []Article{}
 	for rows.Next() {
 		var a Article
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText); err != nil {
+		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress); err != nil {
 			return nil, err
 		}
 		result = append(result, a)
@@ -97,20 +93,23 @@ func readArticles(rows *sql.Rows) ([]Article, error) {
 
 // Library applies all filters before limiting results. Offset supports paging.
 func (s *DatabaseService) Library(feedID int64, category *string, mode string, query string, offset int) ([]Article, error) {
+	return s.LibraryView(feedID, category, mode, query, offset, false)
+}
+func (s *DatabaseService) LibraryView(feedID int64, category *string, mode string, query string, offset int, deduplicate bool) ([]Article, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
 	if offset < 0 {
-		return nil, fmt.Errorf("geçersiz sayfa")
+		return nil, fmt.Errorf("invalid page offset")
 	}
-	if mode != "all" && mode != "unread" && mode != "saved" {
-		return nil, fmt.Errorf("geçersiz görünüm")
+	if mode != "all" && mode != "unread" && mode != "saved" && mode != "history" {
+		return nil, fmt.Errorf("invalid view mode")
 	}
-	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1)`
-	args := []any{feedID, feedID, category, category, mode, mode}
+	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1) AND (?!='history' OR a.last_opened!='')`
+	args := []any{feedID, feedID, category, category, mode, mode, mode}
 	query = strings.TrimSpace(query)
 	if len(query) > 500 {
-		return nil, errors.New("arama en fazla 500 bayt olabilir")
+		return nil, errors.New("search query must be 500 bytes or fewer")
 	}
 	if query != "" {
 		if s.fts {
@@ -122,7 +121,14 @@ func (s *DatabaseService) Library(feedID int64, category *string, mode string, q
 			args = append(args, pattern, pattern, pattern)
 		}
 	}
-	sqlQuery += ` ORDER BY a.id DESC LIMIT 100 OFFSET ?`
+	if deduplicate {
+		sqlQuery = strings.Replace(sqlQuery, "SELECT "+articleColumns, "WITH matching AS (SELECT a.id,ROW_NUMBER() OVER(PARTITION BY CASE WHEN a.canonical_key='' THEN CAST(a.id AS TEXT) ELSE a.canonical_key END ORDER BY a.id DESC) AS duplicate_rank", 1) + ") SELECT " + articleColumns + " FROM articles a JOIN matching m ON m.id=a.id WHERE m.duplicate_rank=1"
+	}
+	if mode == "history" {
+		sqlQuery += ` ORDER BY a.last_opened DESC,a.id DESC LIMIT 100 OFFSET ?`
+	} else {
+		sqlQuery += ` ORDER BY a.id DESC LIMIT 100 OFFSET ?`
+	}
 	args = append(args, offset)
 	rows, err := s.db.Query(sqlQuery, args...)
 	if err != nil {
@@ -145,6 +151,8 @@ func (s *DatabaseService) MarkLibraryRead(feedID int64, category *string) error 
 	if s.db == nil {
 		return errors.New("database is not initialized")
 	}
-	_, err := s.db.Exec(`UPDATE articles SET is_read=1 WHERE (?=0 OR feed_id=?) AND feed_id IN (SELECT id FROM feeds WHERE ? IS NULL OR category=?)`, feedID, feedID, category, category)
+	_, err := s.db.Exec(`WITH targets AS (
+ SELECT id,canonical_key FROM articles WHERE (?=0 OR feed_id=?) AND feed_id IN (SELECT id FROM feeds WHERE ? IS NULL OR category=?)
+ ) UPDATE articles SET is_read=1 WHERE id IN (SELECT id FROM targets) OR (canonical_key!='' AND canonical_key IN (SELECT canonical_key FROM targets WHERE canonical_key!=''))`, feedID, feedID, category, category)
 	return err
 }

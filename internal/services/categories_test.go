@@ -32,17 +32,17 @@ func TestCategoryMigrationAndPersistence(t *testing.T) {
 		t.Fatalf("migration: %+v %v", feeds, err)
 	}
 	id := feeds[0].ID
-	if err = s.SetFeedCategory(id, "  Teknoloji  "); err != nil {
+	if err = s.SetFeedCategory(id, "  Technology  "); err != nil {
 		t.Fatal(err)
 	}
 	transport := http.DefaultTransport
 	defer func() { http.DefaultTransport = transport }()
 	http.DefaultTransport = feedTransport{`<rss><channel><title>New</title><item><guid>one</guid><title>One</title></item></channel></rss>`}
 	refreshed, err := s.AddFeed("https://example.com/feed")
-	if err != nil || refreshed.Category != "Teknoloji" {
+	if err != nil || refreshed.Category != "Technology" {
 		t.Fatalf("refresh resets category: %+v %v", refreshed, err)
 	}
-	got, err := s.ListCategoryArticles("Teknoloji")
+	got, err := s.ListCategoryArticles("Technology")
 	if err != nil || len(got) != 1 {
 		t.Fatalf("filter: %+v %v", got, err)
 	}
@@ -62,7 +62,7 @@ func TestCategoryMigrationAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err = s.ListCategoryArticles("Teknoloji")
+	got, err = s.ListCategoryArticles("Technology")
 	if err != nil || len(got) != 1 || got[0].FeedID != id {
 		t.Fatalf("category limit: %+v %v", got, err)
 	}
@@ -71,7 +71,7 @@ func TestCategoryMigrationAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = s.SetFeedCategory(id, strings.Repeat("ş", 81)); err == nil {
+	if err = s.SetFeedCategory(id, strings.Repeat("é", 81)); err == nil {
 		t.Fatal("long category accepted")
 	}
 	if err = s.SetFeedCategory(999, "Missing"); err == nil {
@@ -84,7 +84,7 @@ func TestCategoryMigrationAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	feeds, err = s.ListFeeds()
-	if err != nil || feeds[0].Category != "Teknoloji" {
+	if err != nil || feeds[0].Category != "Technology" {
 		t.Fatalf("persistence: %+v %v", feeds, err)
 	}
 	added, err := s.AddFeedWithCategory("https://example.com/other", "Go")

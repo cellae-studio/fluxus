@@ -16,12 +16,12 @@
  function open(){picked=[];confirmDelete=false;message='';failures=[];dialog?.showModal();}
  async function edit(remove:boolean){
   if(!picked.length||busy)return;busy=true;onbusy(true);message='';failures=[];
-  try{await DatabaseService.BulkEditFeeds(picked,category,remove);await onsync();message=remove?'Seçili kaynaklar ve haberleri silindi.':'Kategoriler güncellendi.';picked=[];confirmDelete=false;}
+  try{await DatabaseService.BulkEditFeeds(picked,category,remove);await onsync();message=remove?'Selected feeds and their articles deleted.':'Categories updated.';picked=[];confirmDelete=false;}
   catch(e){failures=[String(e)];}finally{busy=false;onbusy(false);}
  }
  async function exportFile(){
   busy=true;onbusy(true);
-  try{if(await DatabaseService.ExportOPMLFile()) message='OPML dosyası kaydedildi.';}
+  try{if(await DatabaseService.ExportOPMLFile()) message='OPML file saved.';}
   catch(e){failures=[String(e)];}finally{busy=false;onbusy(false);}
  }
  async function importFile(event:Event){
@@ -29,7 +29,7 @@
   busy=true;onbusy(true);importing=true;stopped=false;message='';failures=[];progress=0;total=0;
   let imported=0,skipped=0;
   try{
-   if(file.size>1024*1024)throw new Error('OPML dosyası en fazla 1 MB olabilir.');
+   if(file.size>1024*1024)throw new Error('OPML file must be 1 MB or smaller.');
    const sources=(await DatabaseService.ParseOPML(await file.text())) ?? [];total=sources.length;
    const existing=new Set(feeds.map(f=>f.url));
    for(const source of sources){
@@ -38,28 +38,28 @@
     try{
      const feed=await DatabaseService.AddFeedWithCategory(source.url,source.category);
      existing.add(feed.url);imported++;
-     try{await DatabaseService.UpdateFeedDetails(feed.id,source.title,source.category);}catch(e){failures=[...failures,`${source.title}: eklendi fakat adı kaydedilemedi (${String(e)})`];}
+     try{await DatabaseService.UpdateFeedDetails(feed.id,source.title,source.category);}catch(e){failures=[...failures,`${source.title}: added, but title could not be saved (${String(e)})`];}
     }catch(e){failures=[...failures,`${source.title}: ${String(e)}`];}
     progress++;
    }
-   message=`${imported} kaynak eklendi, ${skipped} mevcut kaynak atlandı.${stopped?' Aktarım durduruldu.':''}`;
+   message=`${imported} feeds imported, ${skipped} existing skipped.${stopped?' Import stopped.':''}`;
   }catch(e){failures=[...failures,String(e)];}
   finally{try{await onsync();}catch(e){failures=[...failures,String(e)];}busy=false;onbusy(false);importing=false;input.value='';}
  }
 </script>
 
-<button class="tools-trigger" disabled={locked} onclick={open}>Kaynak yönetimi</button>
+<button class="tools-trigger" disabled={locked} onclick={open}>Manage feeds</button>
 <dialog bind:this={dialog} oncancel={(event)=>{if(busy){event.preventDefault();stopped=true;}}}>
- <header><h2>Kaynak yönetimi</h2><button disabled={busy} aria-label="Pencereyi kapat" onclick={()=>dialog?.close()}>×</button></header>
- <section class="transfer"><h3>Abonelikleri taşı</h3><p>OPML dosyası kaynak adreslerini ve kategorileri içerir. Haberleri içermez.</p><div class="transfer-actions"><label class="file-label" class:disabled={busy}>OPML içe aktar<input type="file" accept=".opml,.xml,text/xml,application/xml" onchange={importFile} disabled={busy}/></label><button disabled={busy} onclick={exportFile}>OPML dışa aktar</button></div></section>
- {#if importing}<div role="status"><p>Kaynaklar aktarılıyor: {progress} / {total}</p><progress max={total||1} value={progress}></progress><button class="stop" onclick={()=>stopped=true} disabled={stopped}>{stopped?'Mevcut istek bekleniyor…':'Aktarımı durdur'}</button></div>{/if}
+ <header><h2>Manage feeds</h2><button disabled={busy} aria-label="Close dialog" onclick={()=>dialog?.close()}>×</button></header>
+ <section class="transfer"><h3>Transfer subscriptions</h3><p>OPML files contain feed URLs and categories, not articles.</p><div class="transfer-actions"><label class="file-label" class:disabled={busy}>Import OPML<input type="file" accept=".opml,.xml,text/xml,application/xml" onchange={importFile} disabled={busy}/></label><button disabled={busy} onclick={exportFile}>Export OPML</button></div></section>
+ {#if importing}<div role="status"><p>Importing feeds: {progress} / {total}</p><progress max={total||1} value={progress}></progress><button class="stop" onclick={()=>stopped=true} disabled={stopped}>{stopped?'Waiting for current request…':'Stop import'}</button></div>{/if}
  {#if message}<p role="status" class="message">{message}</p>{/if}
  {#if failures.length}<div role="alert" class="errors">{#each failures as failure}<p>{failure}</p>{/each}</div>{/if}
- <section><div class="list-heading"><h3>Toplu düzenleme</h3><button disabled={busy||!feeds.length} onclick={()=>picked=picked.length===feeds.length?[]:feeds.map(f=>f.id)}>{picked.length===feeds.length && feeds.length?'Seçimi kaldır':'Tümünü seç'}</button></div>
-  <div class="feed-list">{#each feeds as feed (feed.id)}<label><input type="checkbox" bind:group={picked} value={feed.id} disabled={busy}/><span>{feed.title}<small>{feed.category||'Kategorisiz'}</small></span></label>{:else}<p>Henüz kaynak yok.</p>{/each}</div>
-  <div class="bulk"><label>Kategori<input bind:value={category} maxlength="80" placeholder="Boş = Kategorisiz" disabled={busy}/></label><button disabled={busy||!picked.length} onclick={()=>edit(false)}>Seçilenleri taşı ({picked.length})</button></div>
-  {#if confirmDelete}<div class="delete-confirm"><p>{picked.length} kaynak ve bu kaynaklara ait tüm haberler silinecek. Bu işlem geri alınamaz.</p><button class="danger" disabled={busy||!picked.length} onclick={()=>edit(true)}>Kaynakları ve haberlerini sil</button><button disabled={busy} onclick={()=>confirmDelete=false}>Vazgeç</button></div>
-  {:else}<button class="danger" disabled={busy||!picked.length} onclick={()=>confirmDelete=true}>Seçili kaynakları sil…</button>{/if}
+ <section><div class="list-heading"><h3>Bulk edit</h3><button disabled={busy||!feeds.length} onclick={()=>picked=picked.length===feeds.length?[]:feeds.map(f=>f.id)}>{picked.length===feeds.length && feeds.length?'Deselect all':'Select all'}</button></div>
+  <div class="feed-list">{#each feeds as feed (feed.id)}<label><input type="checkbox" bind:group={picked} value={feed.id} disabled={busy}/><span>{feed.title}<small>{feed.category||'Uncategorized'}</small></span></label>{:else}<p>No feeds yet.</p>{/each}</div>
+  <div class="bulk"><label>Category<input bind:value={category} maxlength="80" placeholder="Blank = Uncategorized" disabled={busy}/></label><button disabled={busy||!picked.length} onclick={()=>edit(false)}>Move selected ({picked.length})</button></div>
+  {#if confirmDelete}<div class="delete-confirm"><p>{picked.length} feeds and all their articles will be deleted. This cannot be undone.</p><button class="danger" disabled={busy||!picked.length} onclick={()=>edit(true)}>Delete feeds and articles</button><button disabled={busy} onclick={()=>confirmDelete=false}>Cancel</button></div>
+  {:else}<button class="danger" disabled={busy||!picked.length} onclick={()=>confirmDelete=true}>Delete selected feeds…</button>{/if}
  </section>
 </dialog>
 

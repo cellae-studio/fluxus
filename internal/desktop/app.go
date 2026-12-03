@@ -6,6 +6,7 @@ import (
 
 	"fluxus/internal/services"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 func init() {
@@ -14,11 +15,12 @@ func init() {
 
 // Run starts the native desktop application with its embedded frontend.
 func Run(assets fs.FS) error {
+	notifier := notifications.New()
 	app := application.New(application.Options{
 		Name:        "fluxus",
 		Description: "fluxus — Effective RSS reader",
 		Services: []application.Service{
-			application.NewService(&services.DatabaseService{}),
+			application.NewService(services.NewDatabaseService(notifier)),
 			application.NewService(&services.GreetService{}),
 		},
 		Assets: application.AssetOptions{

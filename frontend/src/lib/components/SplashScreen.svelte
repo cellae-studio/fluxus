@@ -18,7 +18,7 @@
 </script>
 
 {#if !dismissed}
- <div class="splash" class:leaving role="status" aria-live="polite" aria-label="Fluxus açılıyor" aria-busy={!ready}>
+ <div class="splash" class:leaving role="status" aria-live="polite" aria-label="Opening Fluxus" aria-busy={!ready}>
   <div class="ambient" aria-hidden="true"></div>
   <div class="brand">
    <div class="emblem">
@@ -26,7 +26,7 @@
    </div>
    <h1>fluxus</h1>
    <div class="loading" aria-hidden="true"><span></span></div>
-   <span class="status">{ready ? 'Hazır' : 'Haberler yükleniyor…'}</span>
+   <span class="status">{ready ? 'Ready' : 'Loading articles…'}</span>
   </div>
  </div>
 {/if}

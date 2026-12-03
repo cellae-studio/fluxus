@@ -1,0 +1,308 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+	"unicode/utf8"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+type backupFeed struct {
+	Feed
+	CustomTitle string `json:"customTitle"`
+}
+type backupArticle struct {
+	Article
+	Identity string `json:"identity"`
+}
+type readerBackup struct {
+	Version   int                `json:"version"`
+	CreatedAt string             `json:"createdAt"`
+	Feeds     []backupFeed       `json:"feeds"`
+	Articles  []backupArticle    `json:"articles"`
+	Views     []SavedView        `json:"views"`
+	Rules     []NotificationRule `json:"rules"`
+}
+type BackupInfo struct {
+	CreatedAt string `json:"createdAt"`
+	Feeds     int    `json:"feeds"`
+	Articles  int    `json:"articles"`
+	Views     int    `json:"views"`
+	Rules     int    `json:"rules"`
+}
+
+func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
+	result := readerBackup{Version: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339), Feeds: []backupFeed{}, Articles: []backupArticle{}, Views: []SavedView{}, Rules: []NotificationRule{}}
+	if s.db == nil {
+		return result, errors.New("database is not initialized")
+	}
+	tx, err := s.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("SELECT id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article FROM feeds ORDER BY id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var f backupFeed
+		if err = rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.CustomTitle, &f.LastNewArticle); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Feeds = append(result.Feeds, f)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT " + articleColumns + ",a.identity FROM articles a ORDER BY a.id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var a backupArticle
+		if err = rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Identity); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Articles = append(result.Articles, a)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT id,name,feed_id,category,mode,query,deduplicate FROM saved_views ORDER BY id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var v SavedView
+		if err = rows.Scan(&v.ID, &v.Name, &v.FeedID, &v.Category, &v.Mode, &v.Query, &v.Deduplicate); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Views = append(result.Views, v)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT id,name,feed_id,keyword,enabled FROM notification_rules ORDER BY id")
+	if err != nil {
+		return result, err
+	}
+	for rows.Next() {
+		var r NotificationRule
+		if err = rows.Scan(&r.ID, &r.Name, &r.FeedID, &r.Keyword, &r.Enabled); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Rules = append(result.Rules, r)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
+	return result, tx.Commit()
+}
+func parseBackup(content string) (readerBackup, error) {
+	var backup readerBackup
+	if len(content) > 100<<20 {
+		return backup, errors.New("backup must be 100 MB or smaller")
+	}
+	decoder := json.NewDecoder(bytes.NewBufferString(content))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&backup); err != nil {
+		return backup, fmt.Errorf("failed to read backup: %w", err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return backup, errors.New("backup file contains trailing data")
+	}
+	if backup.Version != 1 {
+		return backup, errors.New("unsupported backup version")
+	}
+	if len(backup.Feeds) > 10000 || len(backup.Articles) > 200000 || len(backup.Views) > 1000 || len(backup.Rules) > 1000 {
+		return backup, errors.New("backup exceeds the maximum record count")
+	}
+	feeds := map[int64]bool{}
+	urls := map[string]bool{}
+	for _, f := range backup.Feeds {
+		u, err := url.Parse(f.URL)
+		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || f.ID <= 0 || feeds[f.ID] || urls[f.URL] {
+			return backup, errors.New("backup contains an invalid or duplicate feed")
+		}
+		if _, err = validateCategory(f.Category); err != nil {
+			return backup, err
+		}
+		if utf8.RuneCountInString(f.CustomTitle) > 160 {
+			return backup, errors.New("backup contains a feed title that is too long")
+		}
+		feeds[f.ID] = true
+		urls[f.URL] = true
+	}
+	articles := map[int64]bool{}
+	identities := map[string]bool{}
+	for _, a := range backup.Articles {
+		key := fmt.Sprintf("%d:%s", a.FeedID, a.Identity)
+		if a.ID <= 0 || articles[a.ID] || !feeds[a.FeedID] || a.Identity == "" || identities[key] || math.IsNaN(a.Progress) || math.IsInf(a.Progress, 0) || a.Progress < 0 || a.Progress > 1 {
+			return backup, errors.New("backup contains an invalid article")
+		}
+		if a.URL != "" {
+			u, err := url.Parse(a.URL)
+			if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+				return backup, errors.New("backup contains an invalid article URL")
+			}
+		}
+		articles[a.ID] = true
+		identities[key] = true
+	}
+	views := map[int64]bool{}
+	names := map[string]bool{}
+	for _, v := range backup.Views {
+		if v.ID <= 0 || views[v.ID] || v.Name == "" || names[v.Name] || (v.FeedID != 0 && !feeds[v.FeedID]) || (v.Mode != "all" && v.Mode != "unread" && v.Mode != "saved" && v.Mode != "history") {
+			return backup, errors.New("backup contains an invalid saved view")
+		}
+		if len(v.Query) > 500 || utf8.RuneCountInString(v.Name) > 80 {
+			return backup, errors.New("backup contains a saved view name or query that is too long")
+		}
+		if v.Category != nil {
+			if _, err := validateCategory(*v.Category); err != nil {
+				return backup, err
+			}
+		}
+		views[v.ID] = true
+		names[v.Name] = true
+	}
+	rules := map[int64]bool{}
+	names = map[string]bool{}
+	for _, r := range backup.Rules {
+		if r.ID <= 0 || rules[r.ID] || r.Name == "" || names[r.Name] || (r.FeedID != 0 && !feeds[r.FeedID]) {
+			return backup, errors.New("backup contains an invalid notification rule")
+		}
+		if utf8.RuneCountInString(r.Name) > 80 || utf8.RuneCountInString(r.Keyword) > 200 {
+			return backup, errors.New("backup contains a notification rule that is too long")
+		}
+		rules[r.ID] = true
+		names[r.Name] = true
+	}
+	return backup, nil
+}
+func (s *DatabaseService) PreviewBackup(content string) (BackupInfo, error) {
+	b, err := parseBackup(content)
+	if err != nil {
+		return BackupInfo{}, err
+	}
+	return BackupInfo{CreatedAt: b.CreatedAt, Feeds: len(b.Feeds), Articles: len(b.Articles), Views: len(b.Views), Rules: len(b.Rules)}, nil
+}
+func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
+	if s.db == nil {
+		return errors.New("database is not initialized")
+	}
+	if !confirmed {
+		return errors.New("restore confirmation is required")
+	}
+	b, err := parseBackup(content)
+	if err != nil {
+		return err
+	}
+	s.notificationMu.Lock()
+	defer s.notificationMu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+		return err
+	}
+	for _, f := range b.Feeds {
+		_, err = tx.Exec("INSERT INTO feeds(id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", f.ID, f.URL, f.Title, f.Category, f.LastChecked, f.LastError, f.Paused, f.LastSuccess, f.ErrorCount, f.NextRetry, f.CustomTitle, f.LastNewArticle)
+		if err != nil {
+			return err
+		}
+	}
+	for _, a := range b.Articles {
+		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Identity)
+		if err != nil {
+			return err
+		}
+	}
+	for _, v := range b.Views {
+		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate) VALUES(?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate)
+		if err != nil {
+			return err
+		}
+	}
+	for _, r := range b.Rules {
+		_, err = tx.Exec("INSERT INTO notification_rules(id,name,feed_id,keyword,enabled) VALUES(?,?,?,?,?)", r.ID, r.Name, r.FeedID, r.Keyword, r.Enabled)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+func (s *DatabaseService) ExportBackupFile() (bool, error) {
+	backup, err := s.backupSnapshot()
+	if err != nil {
+		return false, err
+	}
+	content, err := json.Marshal(backup)
+	if err != nil {
+		return false, err
+	}
+	if len(content) > 100<<20 {
+		return false, errors.New("backup exceeds the 100 MB limit")
+	}
+	app := application.Get()
+	if app == nil {
+		return false, errors.New("desktop application is not running")
+	}
+	path, err := app.Dialog.SaveFile().SetFilename("fluxus-" + time.Now().Format("2006-01-02") + ".json").PromptForSingleSelection()
+	if err != nil || path == "" {
+		return false, err
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return false, err
+	}
+	if absolute == s.path || absolute == s.path+"-wal" || absolute == s.path+"-shm" {
+		return false, errors.New("cannot overwrite the application database with a backup")
+	}
+	file, err := os.CreateTemp(filepath.Dir(absolute), ".fluxus-backup-*")
+	if err != nil {
+		return false, err
+	}
+	temp := file.Name()
+	defer os.Remove(temp)
+	if _, err = file.Write(content); err != nil {
+		file.Close()
+		return false, err
+	}
+	if err = file.Sync(); err != nil {
+		file.Close()
+		return false, err
+	}
+	if err = file.Close(); err != nil {
+		return false, err
+	}
+	if err = os.Rename(temp, absolute); err != nil {
+		return false, err
+	}
+	return true, nil
+}
