@@ -5,6 +5,11 @@ Read RSS and Atom subscriptions locally, with separate article, image, video, an
 
 ## Reading workspace
 
+The interface uses DaisyUI 5 with Fluxus light/dark tokens, a persistent source sidebar,
+a compact navigation rail, and independent list/reader scrolling. On small windows the
+navigation opens as a keyboard-accessible overlay. The command palette searches actions,
+followed sources, and recent stories.
+
 - **Discover:** browse sources by category, discover feeds from a website or YouTube channel, and preview five recent entries before following.
 - **Library:** resize the source sidebar and article list, or turn off the reader pane for a magazine/compact view. Pane sizes and view preferences are remembered locally.
 - **Rich reader:** images, links, tables, lists, and code blocks are preserved. Fetch full content once to cache it locally; use Find in article to navigate literal matches. Remote scripts, frames, and attributes are excluded from rendering.

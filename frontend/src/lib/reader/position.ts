@@ -6,7 +6,7 @@ type Position = { id: number; progress: number };
 export const readingPosition: Action<HTMLElement, Position> = (node, initial) => {
  const session=readerSession.capture();
  const pane=node.closest<HTMLElement>('[data-reader-scroll]');
- const scroller=()=>window.innerWidth>640?pane:null;
+ const scroller=()=>pane;
  const scrollTop=()=>scroller()?.scrollTop??window.scrollY;
  const viewport=()=>scroller()?.clientHeight??window.innerHeight;
  const articleTop=()=>node.getBoundingClientRect().top-(scroller()?.getBoundingClientRect().top??0)+scrollTop();

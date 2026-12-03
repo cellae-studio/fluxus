@@ -15,7 +15,7 @@
  --sidebar: #f0f2f5;
  --elevated: #ffffff;
  --cream: #f5ebdb;
- --subtle: #8a95a5;
+ --subtle: #697587;
  --success: #2d8663;
  --surface: #ffffff;
  --ink: #192432;
@@ -38,7 +38,7 @@
  --canvas: #11151c;
  --sidebar: #0e1218;
  --elevated: #202630;
- --subtle: #657286;
+ --subtle: #8592a5;
  --success: #83c8ac;
  --surface: #191f28;
  --ink: #eeeae3;
@@ -99,7 +99,8 @@
 /* Short transitions keep navigation responsive without shifting the layout. */
 @layer components {
  button, a, input, select {
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, box-shadow 180ms ease;
+  /* Theme and selected states remain readable in suspended WebViews. */
+  transition: box-shadow 180ms ease;
  }
  button:not(:disabled):active { translate: 0 1px; }
  .reader-card { transition: border-color 160ms ease, box-shadow 180ms ease; }
@@ -111,7 +112,7 @@
 }
 
 @layer components {
- .du-btn { font-weight:550; letter-spacing:-.015em; box-shadow:none; }
+ .du-btn { font-weight:550; letter-spacing:-.015em; box-shadow:none; transition:box-shadow 160ms ease; }
  .du-btn-sm { font-size:11px; }
  .du-btn-ghost { color:var(--muted); }
  .du-btn-ghost:hover { color:var(--ink); }

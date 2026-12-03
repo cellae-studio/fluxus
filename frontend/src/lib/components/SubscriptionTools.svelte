@@ -1,7 +1,8 @@
 <script lang="ts">
+ import Icon from './Icon.svelte';
  import { DatabaseService } from '#lib/services/backend.js';
  import type { Feed } from '#lib/services/backend.js';
- let {feeds, onsync, onbusy, locked}:{feeds:Feed[];onsync:()=>Promise<void>;onbusy:(value:boolean)=>void;locked:boolean}=$props();
+ let {feeds, onsync, onbusy, locked,compact=false}:{feeds:Feed[];onsync:()=>Promise<void>;onbusy:(value:boolean)=>void;locked:boolean;compact?:boolean}=$props();
  let dialog:HTMLDialogElement|undefined=$state();
  let picked:number[]=$state([]);
  let category=$state('');
@@ -48,7 +49,7 @@
  }
 </script>
 
-<button class="tools-trigger" disabled={locked} onclick={open}>Manage feeds</button>
+<button  class="du-btn du-btn-ghost du-btn-sm" aria-label="Manage sources" title="Manage sources" disabled={locked} onclick={open}><Icon name="rss" size={15}/>{#if !compact}<span>Manage sources</span>{/if}</button>
 <dialog bind:this={dialog} oncancel={(event)=>{if(busy){event.preventDefault();stopped=true;}}}>
  <header><h2>Manage feeds</h2><button disabled={busy} aria-label="Close dialog" onclick={()=>dialog?.close()}>×</button></header>
  <section class="transfer"><h3>Transfer subscriptions</h3><p>OPML files contain feed URLs and categories, not articles.</p><div class="transfer-actions"><label class="file-label" class:disabled={busy}>Import OPML<input type="file" accept=".opml,.xml,text/xml,application/xml" onchange={importFile} disabled={busy}/></label><button disabled={busy} onclick={exportFile}>Export OPML</button></div></section>
@@ -64,7 +65,7 @@
 </dialog>
 
 <style>
- .tools-trigger{font-size:12px;color:var(--accent);}
+
  dialog{margin:auto;width:min(600px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:28px;}dialog::backdrop{background:#101b2b80;backdrop-filter:blur(6px);}
  header,.list-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;}h2{font-size:20px;font-weight:500;letter-spacing:-.03em;}header>button{font-size:24px;color:var(--muted);}section{border-top:1px solid var(--line);margin-top:24px;padding-top:24px;}h3{font-size:13px;font-weight:600;}p{font-size:12px;line-height:1.7;color:var(--muted);margin:10px 0;}.transfer-actions{display:flex;flex-wrap:wrap;gap:18px;margin-top:16px;}button,.file-label{cursor:pointer;color:var(--accent);font-size:12px;}button:disabled,.disabled{opacity:.4;cursor:default;}.file-label input{display:block;font-size:11px;max-width:260px;margin-top:8px;}.list-heading>button{font-size:11px;}
  .feed-list{max-height:240px;overflow:auto;margin-top:16px;}.feed-list>label{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:12px;}.feed-list input{border-color:var(--line);border-radius:4px;background:var(--canvas);color:var(--accent);}small{display:block;color:var(--muted);font-size:10px;margin-top:4px;}.bulk{display:flex;gap:16px;align-items:end;margin:20px 0;flex-wrap:wrap;}.bulk label{font-size:11px;color:var(--muted);}.bulk input{display:block;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--canvas);color:var(--ink);font-size:12px;margin-top:6px;}.bulk button{padding:10px;border:1px solid var(--line);border-radius:8px;}.danger{color:var(--danger);}.delete-confirm{background:var(--danger-surface);padding:16px;border-radius:10px;}.delete-confirm button{margin-right:20px;}.errors{max-height:180px;overflow:auto;}.errors p{color:var(--danger);}.message{color:var(--accent);}progress{width:100%;accent-color:var(--accent);}.stop{margin:10px 0;}
