@@ -115,6 +115,14 @@ export interface OfflineStatus {
     "files": number;
 }
 
+export interface PodcastPosition {
+    "canonicalKey": string;
+    "position": number;
+    "duration": number;
+    "speed": number;
+    "updatedAt": string;
+}
+
 export interface ReaderStats {
     "totalArticles": number;
     "feedCounts": FeedCount[] | null;

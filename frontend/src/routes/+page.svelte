@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PodcastPlayer from '#lib/components/PodcastPlayer.svelte';
  import ExportTools from '#lib/components/ExportTools.svelte';
  import { onMount, tick } from 'svelte';
  import SyncTools from '#lib/components/SyncTools.svelte';
@@ -69,7 +70,7 @@
  async function setDeduplicate(){try{localStorage.setItem('fluxus-deduplicate',String(deduplicate));}catch{};await changeLibrary();}
  async function applyView(spec:SavedView){libraryMode=spec.mode;searchQuery=spec.query;categoryFilter=spec.category;deduplicate=spec.deduplicate;contentKind=spec.kind||'all';collectionId=spec.collectionId||0;view='reader';await load(spec.feedId);}
  async function afterRestore(){++loadSequence;collectionId=0;quotes=[];readingQueue=[];selected=0;categoryFilter=null;libraryMode='all';contentKind='all';searchQuery='';active=null;await syncSubscriptions();}
- async function beforeRestore(){const drain=readerSession.suspend();++loadSequence;active=null;readingQueue=[];loadingContent=false;await drain;return ()=>readerSession.resume();}
+ async function beforeRestore(){window.dispatchEvent(new Event('fluxus:library-reset'));const drain=readerSession.suspend();++loadSequence;active=null;readingQueue=[];loadingContent=false;await drain;return ()=>readerSession.resume();}
  async function syncOfflineContent(){
   if(!active)return;
   const id=active.id,session=readerSession.capture(),sequence=loadSequence,location=view;
@@ -400,6 +401,7 @@
     </aside>{/if}
    </div>{/if}</div>{/key}
   </section>
+  <PodcastPlayer locked={busy}/>
  </div>
 </main>
 

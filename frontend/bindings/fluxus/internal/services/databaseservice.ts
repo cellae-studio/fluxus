@@ -228,6 +228,10 @@ export function ParseOPML(content: string): $CancellablePromise<$models.OPMLSour
     return $Call.ByID(2466364390, content);
 }
 
+export function PodcastPosition(articleID: number): $CancellablePromise<$models.PodcastPosition> {
+    return $Call.ByID(2711577284, articleID);
+}
+
 export function PreviewAutomationRule(id: number): $CancellablePromise<number> {
     return $Call.ByID(3952994570, id);
 }
@@ -298,6 +302,10 @@ export function SaveMarkdownFile(name: string, content: string): $CancellablePro
 
 export function SaveNotificationRule(rule: $models.NotificationRule): $CancellablePromise<void> {
     return $Call.ByID(3860579549, rule);
+}
+
+export function SavePodcastPosition(articleID: number, position: number, duration: number, speed: number): $CancellablePromise<void> {
+    return $Call.ByID(2118787603, articleID, position, duration, speed);
 }
 
 export function SaveReadingPosition(id: number, progress: number): $CancellablePromise<void> {

@@ -117,6 +117,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateOffline(ctx, db); err != nil {
 		return err
 	}
+	if err = migratePodcast(ctx, db); err != nil {
+		return err
+	}
 	if err = migrateSync(ctx, db); err != nil {
 		return err
 	}
@@ -274,6 +277,9 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 			return Feed{}, err
 		}
 		if previousKey.Valid {
+			if err = reconcilePodcastKey(ctx, tx, previousKey.String, key); err != nil {
+				return Feed{}, err
+			}
 			if err = reconcileQueuedKey(ctx, tx, previousKey.String, key); err != nil {
 				return Feed{}, err
 			}

@@ -334,3 +334,9 @@ Changes since each device’s last successful sync are merged, including deletio
 ### Markdown export
 
 **Export Markdown** saves the current article with optional notes/highlights, or the entire notebook. Preview the generated snapshot, copy it, or choose a destination with the native Save dialog. Export includes currently cached content (or the feed summary); fetch full content in the reader first when needed. Images remain original web links. Files are limited to 10 MB.
+
+### Podcast player
+
+Use **Play episode** in the Podcasts view or **Play in podcast player** in an article. The bottom player continues across page changes and remembers elapsed seconds and playback speed (0.5–3×). Completed episodes restart from the beginning when reopened. The player does not start automatically when the app opens.
+
+Add audio episodes to the **Reading queue** to build the playlist; reorder them there. The player advances to the next queued audio episode. Playback uses downloaded enclosures when available, and its progress is included in JSON backups and WebDAV synchronization. Audio codecs depend on the operating system’s WebView.

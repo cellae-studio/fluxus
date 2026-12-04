@@ -1,5 +1,5 @@
 <script lang="ts">
- import CachedAudio from './CachedAudio.svelte';
+
  import type {Article,Feed} from '#lib/services/backend.js';
  import ArticleCover from './ArticleCover.svelte';
  import SourceAvatar from './SourceAvatar.svelte';
@@ -16,7 +16,7 @@
     <div class="entry-copy"><div class="entry-meta"><SourceAvatar feed={source(article.feedId)} size={16}/><span>{source(article.feedId)?.title??'Feed'}</span><time>{shortDate(article.published)}</time></div><h3>{article.title}</h3>{#if !compact&&kind!=='image'&&plainText(article.summary)&&plainText(article.summary)!=='Comments'}<p>{plainText(article.summary)}</p>{/if}<div class="entry-footer"><span class="entry-status">{#if !article.isRead}<span class="unread-dot"></span>{/if}{article.mediaType==='audio'?'Podcast':article.mediaType==='video'?'Video':readingTime(article)||(!article.isRead?'Unread':'Read')}{#if article.saved}<Icon name="bookmark" size={11}/>{/if}</span><span class="entry-open"><Icon name="arrow" size={14}/></span></div></div>
     {#if compact&&cover}<div class="compact-thumb"><ArticleCover src={cover} label="" shape="square"/></div>{/if}
    </button>
-   {#if kind==='audio'&&article.mediaUrl}<div class="episode-audio"><CachedAudio src={article.mediaUrl} label={`Play ${article.title}`}/></div>{/if}
+   {#if kind==='audio'&&article.mediaUrl}<div class="episode-audio"><button class="du-btn du-btn-ghost du-btn-sm" aria-label={`Play ${article.title}`} onclick={()=>window.dispatchEvent(new CustomEvent('fluxus:podcast-play',{detail:article.id}))}><Icon name="audio" size={15}/> Play episode</button></div>{/if}
   </article>
  {:else}<div class="empty"><div><Icon name={kind==='audio'?'audio':kind==='video'?'video':kind==='image'?'image':'inbox'} size={27}/></div><h3>No stories here yet.</h3><p>Try another filter, or follow a new source.</p></div>{/each}
 </div>

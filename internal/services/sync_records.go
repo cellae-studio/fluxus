@@ -43,6 +43,10 @@ func decodeRecord(r syncRecord, target any) error {
 }
 func portableBackup(b readerBackup) syncDocument {
 	doc := syncDocument{Version: 1, Records: map[string]syncRecord{}}
+	podcasts := map[string]PodcastPosition{}
+	for _, p := range b.Podcasts {
+		podcasts[p.CanonicalKey] = p
+	}
 	feeds := map[int64]string{}
 	groups := map[int64]string{}
 	articles := map[int64]string{}
@@ -93,6 +97,11 @@ func portableBackup(b readerBackup) syncDocument {
 				putField(state, "contentText", old.ContentText)
 				putField(state, "contentMarkup", old.ContentMarkup)
 			}
+		}
+		if p, ok := podcasts[canonical]; ok {
+			data := recordOf(p)
+			delete(data, "canonicalKey")
+			putField(state, "podcast", data)
 		}
 		doc.Records[stateKey] = state
 		if canon[canonical] == "" || key < canon[canonical] {
@@ -336,6 +345,7 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 	articles := map[string]int64{}
 	canonical := map[string]int64{}
 	articleKeys := map[int64]string{}
+	podcastKeys := map[string]bool{}
 	for _, key := range ordered {
 		if strings.HasPrefix(key, "feed:") {
 			var f backupFeed
@@ -378,6 +388,15 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 		a.ID = int64(len(b.Articles) + 1)
 		a.FeedID = feed
 		a.CanonicalKey = canonicalArticleKey(a.URL, a.FeedID, a.Identity)
+		if raw, ok := state["podcast"]; ok && !podcastKeys[a.CanonicalKey] {
+			var p PodcastPosition
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return b, err
+			}
+			p.CanonicalKey = a.CanonicalKey
+			b.Podcasts = append(b.Podcasts, p)
+			podcastKeys[a.CanonicalKey] = true
+		}
 		articles[key] = a.ID
 		articleKeys[a.ID] = a.CanonicalKey
 		if a.URL != "" {

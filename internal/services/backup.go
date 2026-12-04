@@ -27,6 +27,7 @@ type backupArticle struct {
 	Identity string `json:"identity"`
 }
 type readerBackup struct {
+	Podcasts           []PodcastPosition  `json:"podcasts,omitempty"`
 	ReadingQueue       []string           `json:"readingQueue"`
 	Automation         []AutomationRule   `json:"automation"`
 	Hidden             []string           `json:"hidden"`
@@ -208,6 +209,10 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
+	result.Podcasts, err = podcastPositions(tx)
+	if err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
 }
 func parseBackup(content string) (readerBackup, error) {
@@ -339,6 +344,22 @@ func parseBackup(content string) (readerBackup, error) {
 	if err := validateQueueKeys(backup.ReadingQueue); err != nil {
 		return backup, err
 	}
+	podcastArticles := map[string]bool{}
+	for _, a := range backup.Articles {
+		if a.MediaType == "audio" {
+			podcastArticles[canonicalArticleKey(a.URL, a.FeedID, a.Identity)] = true
+		}
+	}
+	podcastKeys := map[string]bool{}
+	for _, p := range backup.Podcasts {
+		if !validPodcastPosition(p) || !podcastArticles[p.CanonicalKey] || podcastKeys[p.CanonicalKey] {
+			return backup, errors.New("invalid podcast playback position in backup")
+		}
+		if _, err := time.Parse(time.RFC3339Nano, p.UpdatedAt); err != nil {
+			return backup, errors.New("invalid podcast playback date")
+		}
+		podcastKeys[p.CanonicalKey] = true
+	}
 	views := map[int64]bool{}
 	names := map[string]bool{}
 	for _, v := range backup.Views {
@@ -411,7 +432,7 @@ func restoreBackupRecords(tx interface {
 	Exec(string, ...any) (sql.Result, error)
 }, b readerBackup) error {
 	var err error
-	if _, err = tx.Exec("DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+	if _, err = tx.Exec("DELETE FROM podcast_positions;DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
 	for _, f := range b.Feeds {
@@ -423,6 +444,11 @@ func restoreBackupRecords(tx interface {
 	for _, a := range b.Articles {
 		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,author,image_url,media_url,media_type,duration,content_markup,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Author, a.ImageURL, a.MediaURL, first(a.MediaType, "article"), a.Duration, a.ContentMarkup, a.Identity)
 		if err != nil {
+			return err
+		}
+	}
+	for _, p := range b.Podcasts {
+		if _, err = tx.Exec("INSERT INTO podcast_positions(canonical_key,position,duration,speed,updated_at) VALUES(?,?,?,?,?)", p.CanonicalKey, p.Position, p.Duration, p.Speed, p.UpdatedAt); err != nil {
 			return err
 		}
 	}

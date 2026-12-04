@@ -22,6 +22,7 @@ export type {
     OPMLSource,
     OfflineResult,
     OfflineStatus,
+    PodcastPosition,
     ReaderStats,
     SavedView,
     SourcePreview,
