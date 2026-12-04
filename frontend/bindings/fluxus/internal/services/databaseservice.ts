@@ -37,6 +37,10 @@ export function AddGitHubRepository(address: string, kind: string, branch: strin
     return $Call.ByID(2603156179, address, kind, branch, category);
 }
 
+export function ApplyAutomationRule(id: number): $CancellablePromise<number> {
+    return $Call.ByID(984717238, id);
+}
+
 export function Article(id: number): $CancellablePromise<$models.Article> {
     return $Call.ByID(2948197117, id);
 }
@@ -51,6 +55,10 @@ export function CreateCollection(name: string): $CancellablePromise<void> {
 
 export function DeleteArticleNote(id: number): $CancellablePromise<void> {
     return $Call.ByID(1499782704, id);
+}
+
+export function DeleteAutomationRule(id: number): $CancellablePromise<void> {
+    return $Call.ByID(2936765111, id);
 }
 
 export function DeleteCollection(id: number): $CancellablePromise<void> {
@@ -96,6 +104,10 @@ export function FlushNotifications(): $CancellablePromise<number> {
     return $Call.ByID(2127396459);
 }
 
+export function HiddenArticles(): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(2381843686);
+}
+
 /**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
@@ -128,6 +140,10 @@ export function ListArticleNotes(articleID: number): $CancellablePromise<$models
 
 export function ListArticles(feedID: number): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(1483787886, feedID);
+}
+
+export function ListAutomationRules(): $CancellablePromise<$models.AutomationRule[] | null> {
+    return $Call.ByID(4147841165);
 }
 
 /**
@@ -173,6 +189,10 @@ export function ParseOPML(content: string): $CancellablePromise<$models.OPMLSour
     return $Call.ByID(2466364390, content);
 }
 
+export function PreviewAutomationRule(id: number): $CancellablePromise<number> {
+    return $Call.ByID(3952994570, id);
+}
+
 export function PreviewBackup(content: string): $CancellablePromise<$models.BackupInfo> {
     return $Call.ByID(2912863665, content);
 }
@@ -196,6 +216,10 @@ export function RestoreBackup(content: string, confirmed: boolean): $Cancellable
     return $Call.ByID(1087566055, content, confirmed);
 }
 
+export function RestoreHiddenArticle(id: number): $CancellablePromise<void> {
+    return $Call.ByID(133238853, id);
+}
+
 export function SaveArticleContent(id: number, text: string): $CancellablePromise<void> {
     return $Call.ByID(2272456631, id, text);
 }
@@ -205,6 +229,10 @@ export function SaveArticleContent(id: number, text: string): $CancellablePromis
  */
 export function SaveArticleRichContent(id: number, text: string, markup: string): $CancellablePromise<void> {
     return $Call.ByID(1028508609, id, text, markup);
+}
+
+export function SaveAutomationRule(r: $models.AutomationRule): $CancellablePromise<void> {
+    return $Call.ByID(3314753341, r);
 }
 
 export function SaveNotificationRule(rule: $models.NotificationRule): $CancellablePromise<void> {

@@ -70,7 +70,7 @@ func (s *DatabaseService) ListCategoryArticles(category string) ([]Article, erro
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE f.category=? ORDER BY a.id DESC LIMIT 500", category)
+	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE "+visibleArticle+" AND f.category=? ORDER BY a.id DESC LIMIT 500", category)
 	if err != nil {
 		return nil, err
 	}

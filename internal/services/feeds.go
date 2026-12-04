@@ -108,6 +108,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateWorkspace(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateAutomation(ctx, db); err != nil {
+		return err
+	}
 	return s.initSearch(ctx, db)
 }
 
@@ -135,7 +138,7 @@ func (s *DatabaseService) ListArticles(feedID int64) ([]Article, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a WHERE (?=0 OR a.feed_id=?) ORDER BY a.id DESC LIMIT 500", feedID, feedID)
+	rows, err := s.db.Query("SELECT "+articleColumns+" FROM articles a WHERE "+visibleArticle+" AND (?=0 OR a.feed_id=?) ORDER BY a.id DESC LIMIT 500", feedID, feedID)
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +234,10 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	if _, err = tx.ExecContext(ctx, "UPDATE feeds SET icon_url=? WHERE id=?", icon, f.ID); err != nil {
 		return Feed{}, err
 	}
+	automationRules, err := automationRows(tx)
+	if err != nil {
+		return Feed{}, err
+	}
 	newArticles := 0
 	for _, item := range items {
 		link := ""
@@ -269,8 +276,21 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
  WHERE id=? AND canonical_key!='' AND EXISTS(SELECT 1 FROM articles source WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id)`, articleID); err != nil {
 				return Feed{}, err
 			}
-			if err = queueArticleNotifications(ctx, tx, articleID, f.ID, item.Title, summary); err != nil {
+			for _, rule := range automationRules {
+				if ruleMatches(rule, item.Title, summary, address) {
+					if err = applyAutomation(ctx, tx, articleID, rule); err != nil {
+						return Feed{}, err
+					}
+				}
+			}
+			var hidden bool
+			if err = tx.QueryRowContext(ctx, "SELECT NOT ("+visibleArticle+") FROM articles a WHERE id=?", articleID).Scan(&hidden); err != nil {
 				return Feed{}, err
+			}
+			if !hidden {
+				if err = queueArticleNotifications(ctx, tx, articleID, f.ID, item.Title, summary); err != nil {
+					return Feed{}, err
+				}
 			}
 		}
 	}
@@ -322,7 +342,7 @@ func (s *DatabaseService) Stats() (ReaderStats, error) {
 	if s.db == nil {
 		return stats, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT feed_id, COUNT(*) FROM articles GROUP BY feed_id")
+	rows, err := s.db.Query("SELECT a.feed_id, COUNT(*) FROM articles a WHERE " + visibleArticle + " GROUP BY a.feed_id")
 	if err != nil {
 		return stats, err
 	}

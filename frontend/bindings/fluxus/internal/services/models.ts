@@ -30,6 +30,17 @@ export interface ArticleNote {
     "createdAt": string;
 }
 
+export interface AutomationRule {
+    "id": number;
+    "name": string;
+    "feedUrl": string;
+    "keyword": string;
+    "field": string;
+    "action": string;
+    "collectionId": number;
+    "enabled": boolean;
+}
+
 export interface BackupInfo {
     "collections": number;
     "notes": number;

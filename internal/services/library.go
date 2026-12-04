@@ -118,6 +118,7 @@ func (s *DatabaseService) LibraryCollection(feedID int64, category *string, mode
 		return nil, fmt.Errorf("invalid view mode")
 	}
 	sqlQuery := `SELECT ` + articleColumns + ` FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE (?=0 OR a.feed_id=?) AND (? IS NULL OR f.category=?) AND (?!='unread' OR a.is_read=0) AND (?!='saved' OR a.saved=1) AND (?!='history' OR a.last_opened!='')`
+	sqlQuery += " AND " + visibleArticle
 	args := []any{feedID, feedID, category, category, mode, mode, mode}
 	if collectionID > 0 {
 		sqlQuery += ` AND EXISTS(SELECT 1 FROM collection_articles ca JOIN articles member ON member.id=ca.article_id WHERE ca.collection_id=? AND (member.id=a.id OR (a.canonical_key!='' AND member.canonical_key=a.canonical_key)))`

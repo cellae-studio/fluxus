@@ -26,6 +26,8 @@ type backupArticle struct {
 	Identity string `json:"identity"`
 }
 type readerBackup struct {
+	Automation         []AutomationRule   `json:"automation"`
+	Hidden             []string           `json:"hidden"`
 	Collections        []Collection       `json:"collections"`
 	CollectionArticles []collectionEntry  `json:"collectionArticles"`
 	Notes              []ArticleNote      `json:"notes"`
@@ -178,6 +180,28 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
+	result.Automation, err = automationRows(tx)
+	if err != nil {
+		return result, err
+	}
+	rows, err = tx.Query("SELECT canonical_key FROM article_visibility WHERE hidden=1 ORDER BY canonical_key")
+	if err != nil {
+		return result, err
+	}
+	result.Hidden = []string{}
+	for rows.Next() {
+		var key string
+		if err = rows.Scan(&key); err != nil {
+			rows.Close()
+			return result, err
+		}
+		result.Hidden = append(result.Hidden, key)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
 }
 func parseBackup(content string) (readerBackup, error) {
@@ -274,6 +298,23 @@ func parseBackup(content string) (readerBackup, error) {
 		}
 		notes[n.ID] = true
 	}
+	if len(backup.Automation) > 1000 || len(backup.Hidden) > 200000 {
+		return backup, errors.New("too many automation records")
+	}
+	automationIDs := map[int64]bool{}
+	automationNames := map[string]bool{}
+	for _, r := range backup.Automation {
+		if r.ID <= 0 || automationIDs[r.ID] || automationNames[r.Name] || !validAutomation(r) || (r.Action == "collection" && r.Enabled && !collections[r.CollectionID]) {
+			return backup, errors.New("invalid automation rule in backup")
+		}
+		automationIDs[r.ID] = true
+		automationNames[r.Name] = true
+	}
+	for _, key := range backup.Hidden {
+		if key == "" || len(key) > 8192 {
+			return backup, errors.New("invalid hidden article key")
+		}
+	}
 	views := map[int64]bool{}
 	names := map[string]bool{}
 	for _, v := range backup.Views {
@@ -336,7 +377,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+	if _, err = tx.Exec("DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
 	for _, f := range b.Feeds {
@@ -369,6 +410,16 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 	for _, v := range b.Views {
 		_, err = tx.Exec("INSERT INTO saved_views(id,name,feed_id,category,mode,query,deduplicate,kind,collection_id) VALUES(?,?,?,?,?,?,?,?,?)", v.ID, v.Name, v.FeedID, v.Category, v.Mode, v.Query, v.Deduplicate, first(v.Kind, "all"), v.CollectionID)
 		if err != nil {
+			return err
+		}
+	}
+	for _, r := range b.Automation {
+		if _, err = tx.Exec("INSERT INTO automation_rules(id,name,feed_url,keyword,field,action,collection_id,enabled) VALUES(?,?,?,?,?,?,?,?)", r.ID, r.Name, r.FeedURL, r.Keyword, r.Field, r.Action, r.CollectionID, r.Enabled); err != nil {
+			return err
+		}
+	}
+	for _, key := range b.Hidden {
+		if _, err = tx.Exec("INSERT OR IGNORE INTO article_visibility(canonical_key,hidden) VALUES(?,1)", key); err != nil {
 			return err
 		}
 	}

@@ -97,6 +97,9 @@ func (s *DatabaseService) DeleteCollection(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err = tx.Exec("UPDATE automation_rules SET enabled=0 WHERE collection_id=?", id); err != nil {
+		return err
+	}
 	// Saved views keep their other filters after the collection is removed.
 	if _, err = tx.Exec("UPDATE saved_views SET collection_id=0 WHERE collection_id=?", id); err != nil {
 		return err
@@ -112,7 +115,7 @@ func (s *DatabaseService) ListCollections(articleID int64) ([]Collection, error)
 		return nil, errors.New("database is not initialized")
 	}
 	rows, err := s.db.Query(`SELECT c.id,c.name,
- (SELECT COUNT(DISTINCT CASE WHEN a.canonical_key='' THEN CAST(a.id AS TEXT) ELSE a.canonical_key END) FROM collection_articles ca JOIN articles a ON a.id=ca.article_id WHERE ca.collection_id=c.id),
+ (SELECT COUNT(DISTINCT CASE WHEN a.canonical_key='' THEN CAST(a.id AS TEXT) ELSE a.canonical_key END) FROM collection_articles ca JOIN articles a ON a.id=ca.article_id WHERE ca.collection_id=c.id AND `+visibleArticle+`),
  EXISTS(SELECT 1 FROM collection_articles ca JOIN articles a ON a.id=ca.article_id WHERE ca.collection_id=c.id AND (a.id=? OR (a.canonical_key!='' AND a.canonical_key=(SELECT canonical_key FROM articles WHERE id=?))))
  FROM collections c ORDER BY c.name`, articleID, articleID)
 	if err != nil {

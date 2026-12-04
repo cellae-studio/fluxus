@@ -11,6 +11,7 @@ export {
 export type {
     Article,
     ArticleNote,
+    AutomationRule,
     BackupInfo,
     Collection,
     DatabaseInfo,
