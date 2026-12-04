@@ -77,6 +77,10 @@ export function DiscoverSources(address: string): $CancellablePromise<$models.Di
     return $Call.ByID(1757992692, address);
 }
 
+export function EnqueueArticle(id: number): $CancellablePromise<void> {
+    return $Call.ByID(1344768253, id);
+}
+
 export function ExportBackupFile(): $CancellablePromise<boolean> {
     return $Call.ByID(4224668323);
 }
@@ -165,6 +169,10 @@ export function ListNotificationRules(): $CancellablePromise<$models.Notificatio
     return $Call.ByID(1838997209);
 }
 
+export function ListReadingQueue(): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(291583098);
+}
+
 export function ListSavedViews(): $CancellablePromise<$models.SavedView[] | null> {
     return $Call.ByID(872309018);
 }
@@ -204,8 +212,16 @@ export function PreviewSource(address: string): $CancellablePromise<$models.Sour
     return $Call.ByID(3297111126, address);
 }
 
+export function RemoveQueuedArticle(key: string): $CancellablePromise<void> {
+    return $Call.ByID(1652986554, key);
+}
+
 export function RenameCollection(id: number, name: string): $CancellablePromise<void> {
     return $Call.ByID(253891911, id, name);
+}
+
+export function ReorderReadingQueue(keys: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2941969791, keys);
 }
 
 export function RequestNotificationPermission(): $CancellablePromise<boolean> {

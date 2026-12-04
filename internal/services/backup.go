@@ -26,6 +26,7 @@ type backupArticle struct {
 	Identity string `json:"identity"`
 }
 type readerBackup struct {
+	ReadingQueue       []string           `json:"readingQueue"`
 	Automation         []AutomationRule   `json:"automation"`
 	Hidden             []string           `json:"hidden"`
 	Collections        []Collection       `json:"collections"`
@@ -202,6 +203,10 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
+	result.ReadingQueue, err = queueKeys(tx)
+	if err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
 }
 func parseBackup(content string) (readerBackup, error) {
@@ -315,6 +320,18 @@ func parseBackup(content string) (readerBackup, error) {
 			return backup, errors.New("invalid hidden article key")
 		}
 	}
+	queueArticles := map[string]bool{}
+	for _, a := range backup.Articles {
+		queueArticles[canonicalArticleKey(a.URL, a.FeedID, a.Identity)] = true
+	}
+	for _, key := range backup.ReadingQueue {
+		if !queueArticles[key] {
+			return backup, errors.New("queue references missing article")
+		}
+	}
+	if err := validateQueueKeys(backup.ReadingQueue); err != nil {
+		return backup, err
+	}
 	views := map[int64]bool{}
 	names := map[string]bool{}
 	for _, v := range backup.Views {
@@ -377,7 +394,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+	if _, err = tx.Exec("DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
 	for _, f := range b.Feeds {
@@ -420,6 +437,11 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 	}
 	for _, key := range b.Hidden {
 		if _, err = tx.Exec("INSERT OR IGNORE INTO article_visibility(canonical_key,hidden) VALUES(?,1)", key); err != nil {
+			return err
+		}
+	}
+	for position, key := range b.ReadingQueue {
+		if _, err = tx.Exec("INSERT INTO reading_queue(canonical_key,position) VALUES(?,?)", key, position); err != nil {
 			return err
 		}
 	}

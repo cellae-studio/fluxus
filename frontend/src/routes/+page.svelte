@@ -1,5 +1,6 @@
 <script lang="ts">
  import { onMount, tick } from 'svelte';
+ import ReadingQueue from '#lib/components/ReadingQueue.svelte';
  import AutomationTools from '#lib/components/AutomationTools.svelte';
  import Icon from '#lib/components/Icon.svelte';
  import SourceAvatar from '#lib/components/SourceAvatar.svelte';
@@ -35,6 +36,7 @@
  let mobileNavOpen=$state(false),filtersOpen=$state(false);
  const mobileNavActive=$derived(mobileNavOpen&&viewportWidth<=760);
  async function openPalette(){mobileNavOpen=false;await tick();document.getElementById('global-command-palette-trigger')?.click();}
+ async function openReadingQueue(){mobileNavOpen=false;await tick();document.getElementById('reading-queue-trigger')?.click();}
  function toggleSidebar(){if(viewportWidth<=760)mobileNavOpen=!mobileNavOpen;else{showSources=!showSources;savePanes();}}
  $effect(()=>{if(viewportWidth>760){mobileNavOpen=false;sourceWidth=Math.max(180,Math.min(280,sourceWidth));listWidth=Math.max(250,Math.min(460,viewportWidth-(showSources?sourceWidth+6:54)-330,listWidth));}});
  let readerVisible=$state(true);
@@ -199,6 +201,7 @@
  async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
  async function openMode(mode:string){mobileNavOpen=false;libraryMode=mode;selected=0;categoryFilter=null;collectionId=0;searchQuery='';contentKind='all';await changeLibrary();}
  const commands=$derived.by(()=>[
+  {id:'queue',label:'Open reading queue',run:openReadingQueue},
   {id:'discover',label:'Discover feeds',run:goDiscover},
   {id:'home',label:'Go to Reading desk',run:goHome},
   {id:'library',label:'Open all articles',run:()=>openMode('all')},
@@ -335,6 +338,7 @@
    <button class:current={view==='reader'&&libraryMode==='all'&&!selected&&!collectionId&&categoryFilter===null} onclick={()=>openMode('all')}><Icon name="inbox" size={17}/><span>All articles</span><small>{stats.totalArticles}</small></button>
    <button class:current={view==='reader'&&libraryMode==='unread'} onclick={()=>openMode('unread')}><Icon name="bolt" size={17}/><span>Unread</span></button>
    <button class:current={view==='reader'&&libraryMode==='saved'} onclick={()=>openMode('saved')}><Icon name="bookmark" size={17}/><span>Read later</span></button>
+   <button onclick={openReadingQueue}><Icon name="list" size={17}/><span>Reading queue</span></button>
    <button class:current={view==='reader'&&libraryMode==='history'} onclick={()=>openMode('history')}><Icon name="clock" size={17}/><span>History</span></button>
    <button class:current={view==='discover'} onclick={goDiscover}><Icon name="compass" size={17}/><span>Discover</span><span class="new-label">EXPLORE</span></button>
   </nav>
@@ -350,7 +354,7 @@
  <aside class="nav-rail" aria-label="Compact navigation" inert={mobileNavActive}><button class="rail-brand" onclick={toggleSidebar} aria-label="Expand navigation"><img src={logo} width="27" height="27" alt=""/></button><button title="Reading desk" aria-label="Reading desk" class:current={view==='dashboard'} onclick={goHome}><Icon name="home"/></button><button title="All articles" aria-label="All articles" class:current={view==='reader'} onclick={()=>openMode('all')}><Icon name="inbox"/></button><button title="Read later" aria-label="Read later" onclick={()=>openMode('saved')}><Icon name="bookmark"/></button><button title="Discover" aria-label="Discover" class:current={view==='discover'} onclick={goDiscover}><Icon name="compass"/></button><button class="rail-expand" title="Expand navigation" aria-label="Expand navigation" onclick={toggleSidebar}><Icon name="sidebar"/></button></aside>
  {#if mobileNavActive}<button class="nav-backdrop" aria-label="Close navigation" onclick={()=>mobileNavOpen=false}></button>{/if}
  <div class="app-content" inert={mobileNavActive}>
-  <header class="topbar"><div class="breadcrumbs"><button class="icon-button" aria-label="Toggle navigation" onclick={toggleSidebar}><Icon name="sidebar" size={16}/></button><span class="breadcrumb-root">Workspace</span><Icon name="chevron" size={12}/><strong>{view==='dashboard'?'Reading desk':view==='discover'?'Discover':libraryTitle}</strong></div><div class="topbar-actions"><CommandPalette {commands} compact suppressed={mobileNavActive} id="global-command-palette-trigger" onerror={(cause)=>error=String(cause)}/><AutomationTools {feeds} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions}/><SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} compact={viewportWidth<1200}/><ReaderTools {feeds} {currentView} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions} onapply={applyView} {beforeRestore} onrestore={afterRestore} compact={viewportWidth<1200}/><div class="topbar-separator"></div><ThemeSelect/><button class="du-btn du-btn-primary du-btn-sm add-source" disabled={busy} onclick={openAdd}><Icon name="plus" size={14}/><span>Add source</span></button></div></header>
+  <header class="topbar"><div class="breadcrumbs"><button class="icon-button" aria-label="Toggle navigation" onclick={toggleSidebar}><Icon name="sidebar" size={16}/></button><span class="breadcrumb-root">Workspace</span><Icon name="chevron" size={12}/><strong>{view==='dashboard'?'Reading desk':view==='discover'?'Discover':libraryTitle}</strong></div><div class="topbar-actions"><CommandPalette {commands} compact suppressed={mobileNavActive} id="global-command-palette-trigger" onerror={(cause)=>error=String(cause)}/><ReadingQueue {active} locked={busy} onbusy={(value)=>busy=value} onopen={async(article,queue)=>{mobileNavOpen=false;readingQueue=queue;await openArticle(article,true);}}/><AutomationTools {feeds} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions}/><SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} compact={viewportWidth<1200}/><ReaderTools {feeds} {currentView} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions} onapply={applyView} {beforeRestore} onrestore={afterRestore} compact={viewportWidth<1200}/><div class="topbar-separator"></div><ThemeSelect/><button class="du-btn du-btn-primary du-btn-sm add-source" disabled={busy} onclick={openAdd}><Icon name="plus" size={14}/><span>Add source</span></button></div></header>
   <section class="workspace" class:reading-workspace={view==='reader'} aria-label={view==='dashboard'?'Reading desk':view==='discover'?'Discover feeds':'Reader library'}>
    {#if error}<div class="error-notice" role="alert"><span>{error}</span><button aria-label="Dismiss error" onclick={()=>error=''}><Icon name="close" size={14}/></button></div>{/if}
    {#if view==='reader'}

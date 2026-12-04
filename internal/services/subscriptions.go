@@ -179,6 +179,11 @@ func (s *DatabaseService) BulkEditFeeds(ids []int64, category string, remove boo
 			return err
 		}
 	}
+	if remove {
+		if _, err = tx.Exec("DELETE FROM reading_queue WHERE NOT EXISTS(SELECT 1 FROM articles a WHERE a.canonical_key=reading_queue.canonical_key)"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

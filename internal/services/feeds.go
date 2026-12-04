@@ -111,6 +111,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateAutomation(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateQueue(ctx, db); err != nil {
+		return err
+	}
 	return s.initSearch(ctx, db)
 }
 
@@ -253,14 +256,21 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 			continue
 		}
 		var existing int
-		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM articles WHERE feed_id=? AND identity=?", f.ID, identity).Scan(&existing); err != nil {
+		var previousKey sql.NullString
+		if err = tx.QueryRowContext(ctx, "SELECT count(*),MIN(canonical_key) FROM articles WHERE feed_id=? AND identity=?", f.ID, identity).Scan(&existing, &previousKey); err != nil {
 			return Feed{}, err
 		}
 		summary := first(item.Encoded, item.Description, item.Summary, item.Content)
 		media := extractMedia(item, response.Request.URL, link, summary)
-		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published,canonical_key,author,image_url,media_url,media_type,duration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published,canonical_key=excluded.canonical_key,author=excluded.author,image_url=excluded.image_url,media_url=excluded.media_url,media_type=excluded.media_type,duration=excluded.duration`, f.ID, identity, first(item.Title, "Untitled"), link, summary, first(item.Date, item.Published, item.Updated), canonicalArticleKey(link, f.ID, identity), media.Author, media.ImageURL, media.MediaURL, media.MediaType, media.Duration)
+		key := canonicalArticleKey(link, f.ID, identity)
+		_, err = tx.ExecContext(ctx, `INSERT INTO articles(feed_id,identity,title,url,summary,published,canonical_key,author,image_url,media_url,media_type,duration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(feed_id,identity) DO UPDATE SET title=excluded.title,url=excluded.url,summary=excluded.summary,published=excluded.published,canonical_key=excluded.canonical_key,author=excluded.author,image_url=excluded.image_url,media_url=excluded.media_url,media_type=excluded.media_type,duration=excluded.duration`, f.ID, identity, first(item.Title, "Untitled"), link, summary, first(item.Date, item.Published, item.Updated), key, media.Author, media.ImageURL, media.MediaURL, media.MediaType, media.Duration)
 		if err != nil {
 			return Feed{}, err
+		}
+		if previousKey.Valid {
+			if err = reconcileQueuedKey(ctx, tx, previousKey.String, key); err != nil {
+				return Feed{}, err
+			}
 		}
 		if existing == 0 {
 			newArticles++
@@ -293,6 +303,9 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 				}
 			}
 		}
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM reading_queue WHERE NOT EXISTS(SELECT 1 FROM articles WHERE articles.canonical_key=reading_queue.canonical_key)"); err != nil {
+		return Feed{}, err
 	}
 	if newArticles > 0 {
 		if _, err = tx.ExecContext(ctx, "UPDATE feeds SET last_new_article=? WHERE id=?", time.Now().UTC().Format(time.RFC3339), f.ID); err != nil {
