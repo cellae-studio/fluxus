@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RSSHubConnect from './RSSHubConnect.svelte';
  import { onDestroy, tick } from 'svelte';
  import { suggestedSources } from '#lib/data/sources.js';
  import { DatabaseService } from '#lib/services/backend.js';
@@ -30,6 +31,7 @@
 <div class="discover">
  <header class="discover-heading intro"><div><p class="eyebrow">DISCOVER</p><h1>Find your next source<span>.</span></h1><p>Independent voices, useful ideas, and the projects you follow.</p></div><span class="catalogue-count"><Icon name="compass" size={16}/>{suggestedSources.length} places to start</span></header>
  <section class="connect panel"><div class="connect-symbol"><Icon name="rss" size={23}/></div><div class="connect-copy"><h2>Already have a source in mind?</h2><p>Paste a website, feed, or YouTube channel.</p></div><form onsubmit={(event)=>{event.preventDefault();void discover();}}><label class="url-input"><Icon name="external" size={14}/><input aria-label="Website or feed URL" type="text" bind:value={address} required placeholder="https://…"/></label><button class="du-btn du-btn-primary du-btn-sm" disabled={loading}>Find feed <Icon name="arrow" size={14}/></button></form></section>
+ <RSSHubConnect onpreview={async(url)=>{candidates=[];await inspect(url);}}/>
  <div class="discovery-grid"><section class="catalogue" aria-label="Source catalogue"><div class="catalogue-heading"><h2>Browse sources</h2><label class="catalogue-search"><Icon name="search" size={14}/><input type="search" aria-label="Search source catalogue" placeholder="Search sources…" bind:value={query}/></label></div><div class="categories" role="group" aria-label="Source category">{#each categories as group}<button aria-pressed={category===group} onclick={()=>category=group}>{group}</button>{/each}</div>
   <div class="sources">{#each matches as source}{@const exists=feeds.some(feed=>feed.url===source.url)}<button class="source-card" class:chosen={preview?.url===source.url} onclick={()=>{candidates=[];void inspect(source.url,source.category);}}><div class="source-card-top"><span class="mark">{source.mark}</span><span class="category-label">{source.category}</span></div><h3>{source.name}</h3><p>{source.description}</p><div class="source-card-bottom"><span class:following={exists}>{#if exists}<Icon name="check" size={12}/> Following{:else}Preview source{/if}</span><Icon name="arrow" size={15}/></div></button>{:else}<div class="catalogue-empty"><Icon name="search" size={24}/><h3>No matching sources</h3><p>Try another name or paste a website above.</p></div>{/each}</div>
  </section><aside class="preview-panel" bind:this={previewPanel} aria-label="Feed preview" aria-busy={loading}>

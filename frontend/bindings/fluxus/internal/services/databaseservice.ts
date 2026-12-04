@@ -232,6 +232,13 @@ export function PreviewSource(address: string): $CancellablePromise<$models.Sour
     return $Call.ByID(3297111126, address);
 }
 
+/**
+ * RSSHubURL builds a route without fetching or subscribing to it.
+ */
+export function RSSHubURL(instance: string, route: string): $CancellablePromise<string> {
+    return $Call.ByID(549776759, instance, route);
+}
+
 export function RemoveQueuedArticle(key: string): $CancellablePromise<void> {
     return $Call.ByID(1652986554, key);
 }
