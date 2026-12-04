@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -164,13 +165,13 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
-	rows, err = tx.Query("SELECT id,article_id,quote,text,created_at FROM article_notes ORDER BY id")
+	rows, err = tx.Query("SELECT id,article_id,quote,text,created_at,uid FROM article_notes ORDER BY id")
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var n ArticleNote
-		if err = rows.Scan(&n.ID, &n.ArticleID, &n.Quote, &n.Text, &n.CreatedAt); err != nil {
+		if err = rows.Scan(&n.ID, &n.ArticleID, &n.Quote, &n.Text, &n.CreatedAt, &n.UID); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -294,14 +295,20 @@ func parseBackup(content string) (readerBackup, error) {
 		entries[e] = true
 	}
 	notes := map[int64]bool{}
-	for _, n := range backup.Notes {
-		if n.ID <= 0 || notes[n.ID] || !articles[n.ArticleID] || !validNote(n.Quote, n.Text) {
+	noteUIDs := map[string]bool{}
+	for i := range backup.Notes {
+		n := &backup.Notes[i]
+		if n.UID == "" {
+			n.UID = legacyNoteUID(*n)
+		}
+		if n.ID <= 0 || notes[n.ID] || !articles[n.ArticleID] || !validNote(n.Quote, n.Text) || !validNoteUID(n.UID) || noteUIDs[n.UID] {
 			return backup, errors.New("backup contains an invalid note")
 		}
 		if _, err := time.Parse(time.RFC3339, n.CreatedAt); err != nil {
 			return backup, errors.New("backup contains an invalid note date")
 		}
 		notes[n.ID] = true
+		noteUIDs[n.UID] = true
 	}
 	if len(backup.Automation) > 1000 || len(backup.Hidden) > 200000 {
 		return backup, errors.New("too many automation records")
@@ -394,6 +401,16 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err = restoreBackupRecords(tx, b); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func restoreBackupRecords(tx interface {
+	Exec(string, ...any) (sql.Result, error)
+}, b readerBackup) error {
+	var err error
 	if _, err = tx.Exec("DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
@@ -420,7 +437,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 		}
 	}
 	for _, n := range b.Notes {
-		if _, err = tx.Exec("INSERT INTO article_notes(id,article_id,quote,text,created_at) VALUES(?,?,?,?,?)", n.ID, n.ArticleID, n.Quote, n.Text, n.CreatedAt); err != nil {
+		if _, err = tx.Exec("INSERT INTO article_notes(id,article_id,quote,text,created_at,uid) VALUES(?,?,?,?,?,?)", n.ID, n.ArticleID, n.Quote, n.Text, n.CreatedAt, n.UID); err != nil {
 			return err
 		}
 	}
@@ -451,7 +468,7 @@ func (s *DatabaseService) RestoreBackup(content string, confirmed bool) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 func (s *DatabaseService) ExportBackupFile() (bool, error) {
 	backup, err := s.backupSnapshot()

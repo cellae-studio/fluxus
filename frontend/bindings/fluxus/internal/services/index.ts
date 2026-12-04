@@ -24,5 +24,7 @@ export type {
     OfflineStatus,
     ReaderStats,
     SavedView,
-    SourcePreview
+    SourcePreview,
+    SyncOptions,
+    SyncResult
 } from "./models.js";

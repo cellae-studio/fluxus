@@ -2,8 +2,11 @@ package services
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +19,7 @@ type Collection struct {
 	Selected bool   `json:"selected"`
 }
 type ArticleNote struct {
+	UID       string `json:"uid,omitempty"`
 	ID        int64  `json:"id"`
 	ArticleID int64  `json:"articleId"`
 	Quote     string `json:"quote"`
@@ -34,6 +38,9 @@ func migrateNotebook(ctx context.Context, db *sql.DB) error {
  CREATE INDEX IF NOT EXISTS notes_article ON article_notes(article_id);
  CREATE INDEX IF NOT EXISTS collections_article ON collection_articles(article_id);`)
 	if err != nil {
+		return err
+	}
+	if err = migrateNoteIdentity(ctx, db); err != nil {
 		return err
 	}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(saved_views)")
@@ -62,6 +69,53 @@ func migrateNotebook(ctx context.Context, db *sql.DB) error {
 		_, err = db.ExecContext(ctx, "ALTER TABLE saved_views ADD COLUMN collection_id INTEGER NOT NULL DEFAULT 0")
 	}
 	return err
+}
+
+func migrateNoteIdentity(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, "PRAGMA table_info(article_notes)")
+	if err != nil {
+		return err
+	}
+	found := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, kind string
+		var value sql.NullString
+		if err = rows.Scan(&cid, &name, &kind, &notnull, &value, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		found = found || name == "uid"
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	if !found {
+		if _, err = db.ExecContext(ctx, "ALTER TABLE article_notes ADD COLUMN uid TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	_, err = db.ExecContext(ctx, `UPDATE article_notes SET uid=lower(hex(randomblob(16))) WHERE uid='';
+ CREATE UNIQUE INDEX IF NOT EXISTS notes_uid ON article_notes(uid);
+ CREATE TRIGGER IF NOT EXISTS notes_assign_uid AFTER INSERT ON article_notes WHEN NEW.uid='' BEGIN UPDATE article_notes SET uid=lower(hex(randomblob(16))) WHERE id=NEW.id; END;`)
+	return err
+}
+
+func validNoteUID(uid string) bool {
+	if (len(uid) != 32 && len(uid) != 64) || uid != strings.ToLower(uid) {
+		return false
+	}
+	_, err := hex.DecodeString(uid)
+	return err == nil
+}
+
+// Legacy backups receive an identity once, then preserve it through every edit.
+func legacyNoteUID(note ArticleNote) string {
+	key := fmt.Sprintf("%d\x00%d\x00%s\x00%s\x00%s", note.ID, note.ArticleID, note.CreatedAt, note.Quote, note.Text)
+	digest := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(digest[:])
 }
 func validCollectionName(name string) bool {
 	return strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= 80
@@ -169,7 +223,7 @@ func (s *DatabaseService) ListArticleNotes(articleID int64) ([]ArticleNote, erro
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query(`SELECT id,article_id,quote,text,created_at FROM article_notes WHERE article_id IN (SELECT id FROM articles WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))) ORDER BY id DESC`, articleID, articleID)
+	rows, err := s.db.Query(`SELECT id,article_id,quote,text,created_at,uid FROM article_notes WHERE article_id IN (SELECT id FROM articles WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))) ORDER BY id DESC`, articleID, articleID)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +231,7 @@ func (s *DatabaseService) ListArticleNotes(articleID int64) ([]ArticleNote, erro
 	result := []ArticleNote{}
 	for rows.Next() {
 		var n ArticleNote
-		if err = rows.Scan(&n.ID, &n.ArticleID, &n.Quote, &n.Text, &n.CreatedAt); err != nil {
+		if err = rows.Scan(&n.ID, &n.ArticleID, &n.Quote, &n.Text, &n.CreatedAt, &n.UID); err != nil {
 			return nil, err
 		}
 		result = append(result, n)

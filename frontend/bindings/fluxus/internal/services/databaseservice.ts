@@ -57,6 +57,10 @@ export function CancelOfflineDownload(): $CancellablePromise<void> {
     return $Call.ByID(290345326);
 }
 
+export function CancelSync(): $CancellablePromise<void> {
+    return $Call.ByID(4150769024);
+}
+
 export function ClearOfflineDownloads(): $CancellablePromise<void> {
     return $Call.ByID(2098053674);
 }
@@ -319,6 +323,10 @@ export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {
  */
 export function Stats(): $CancellablePromise<$models.ReaderStats> {
     return $Call.ByID(8293960);
+}
+
+export function SyncLibrary(options: $models.SyncOptions): $CancellablePromise<$models.SyncResult> {
+    return $Call.ByID(366227289, options);
 }
 
 export function UpdateArticleNote(id: number, text: string): $CancellablePromise<void> {

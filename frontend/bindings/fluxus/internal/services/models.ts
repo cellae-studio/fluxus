@@ -23,6 +23,7 @@ export interface Article {
 }
 
 export interface ArticleNote {
+    "uid"?: string;
     "id": number;
     "articleId": number;
     "quote": string;
@@ -136,4 +137,19 @@ export interface SourcePreview {
     "title": string;
     "iconUrl": string;
     "articles": Article[] | null;
+}
+
+export interface SyncOptions {
+    "url": string;
+    "username": string;
+    "password": string;
+    "resetBaseline": boolean;
+}
+
+export interface SyncResult {
+    "feeds": number;
+    "articles": number;
+    "collections": number;
+    "notes": number;
+    "conflicts": number;
 }

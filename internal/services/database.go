@@ -19,6 +19,9 @@ import (
 // DatabaseService owns the application's SQLite connection pool.
 // Add domain-specific queries here rather than exposing arbitrary SQL to the UI.
 type DatabaseService struct {
+	syncMu            sync.Mutex
+	syncCancelMu      sync.Mutex
+	syncCancel        context.CancelFunc
 	offlineMu         sync.Mutex
 	offlineCancelMu   sync.Mutex
 	offlineCancel     context.CancelFunc
@@ -90,6 +93,7 @@ func (s *DatabaseService) ServiceStartup(ctx context.Context, options applicatio
 }
 
 func (s *DatabaseService) ServiceShutdown() error {
+	s.CancelSync()
 	s.CancelOfflineDownload()
 	s.offlineMu.Lock()
 	defer s.offlineMu.Unlock()

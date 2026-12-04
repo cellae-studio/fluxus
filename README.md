@@ -17,7 +17,7 @@ followed sources, and recent stories.
 - **Notes and highlights:** select article text and choose **Save selected quote**, or write a personal note. Quotes highlight matching text in the current summary/full content; stored quotes remain available when source content changes. Notes can be edited or deleted.
 - **Backup:** full JSON backups include media metadata, cached rich content, collections, notes, reading state, saved views, and notification rules. Older backups without these newer fields are accepted.
 
-Content discovery and media availability depend on the publisher's RSS/Atom feed. Audio/video playback uses formats supported by the OS WebView. YouTube embeds load only after an explicit click. Subscriptions and annotations stay on this device; cloud sync and AI services are not configured.
+Content discovery and media availability depend on the publisher's RSS/Atom feed. Audio/video playback uses formats supported by the OS WebView. YouTube embeds load only after an explicit click. Subscriptions and annotations stay on this device unless you configure and run WebDAV synchronization. AI services are not configured.
 
 ## Development
 
@@ -312,3 +312,21 @@ theme, window layout, and refresh interval are excluded. The file limit is 100 M
 Restoring validates the file first and previews record counts, requiring explicit
 confirmation before replacing the current library. Changes apply in a single SQLite
 transaction so validation or write errors keep existing data intact.
+
+### Rules, queue, offline media, and RSSHub
+
+**Automation** applies read/save/hide/collection rules to newly received stories. Preview a rule before saving; applying it to existing stories is an explicit action. Hidden stories can be restored from Automation.
+
+**Reading queue** persists article order across restarts. Drag stories or use the arrow buttons to reorder. **Continue reading** opens the next unfinished story.
+
+**Offline downloads** caches the current article’s images and optionally its audio/video enclosure. Storage is limited to 256 MB by default and configurable from 64 MB to 4 GB. Downloads are local to this device and excluded from backup/sync. YouTube embeds still need the network.
+
+**RSSHub** in Discover accepts a route and a hosted or self-hosted instance. Preview the generated feed before following it. Route availability and upstream access depend on that instance.
+
+### Device synchronization
+
+Open **Device synchronization** in the toolbar and enter a full HTTPS WebDAV file URL, such as `https://your-server.example/dav/fluxus-sync.json`. Its parent directory must already exist. Use the same URL on each device, with the credentials required by your server. Passwords remain in memory for the app session.
+
+Synchronization is manual. It sends sources, article content, read/saved state, reading positions, collections, notes, queue order, and rules. Downloads and device preferences stay local. The server must return strong ETags and honor conditional PUT requests; conflicting writes fail without replacing the local library.
+
+Changes since each device’s last successful sync are merged, including deletions. Concurrent field changes prefer the synchronizing device; editing a record while another device deletes it retains the edit. For a first sync, read/saved flags are combined. **First sync** discards the previous merge baseline and should be used when intentionally starting a new sync history.
