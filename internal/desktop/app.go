@@ -16,15 +16,17 @@ func init() {
 // Run starts the native desktop application with its embedded frontend.
 func Run(assets fs.FS) error {
 	notifier := notifications.New()
+	databaseService := services.NewDatabaseService(notifier)
 	app := application.New(application.Options{
 		Name:        "fluxus",
 		Description: "fluxus — Effective RSS reader",
 		Services: []application.Service{
-			application.NewService(services.NewDatabaseService(notifier)),
+			application.NewService(databaseService),
 			application.NewService(&services.GreetService{}),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: databaseService.OfflineMiddleware,
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,

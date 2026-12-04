@@ -49,6 +49,18 @@ export function BulkEditFeeds(ids: number[] | null, category: string, remove: bo
     return $Call.ByID(2223924930, ids, category, remove);
 }
 
+export function CachedAssetURLs(addresses: string[] | null): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(2834693315, addresses);
+}
+
+export function CancelOfflineDownload(): $CancellablePromise<void> {
+    return $Call.ByID(290345326);
+}
+
+export function ClearOfflineDownloads(): $CancellablePromise<void> {
+    return $Call.ByID(2098053674);
+}
+
 export function CreateCollection(name: string): $CancellablePromise<void> {
     return $Call.ByID(3872511309, name);
 }
@@ -75,6 +87,10 @@ export function DeleteSavedView(id: number): $CancellablePromise<void> {
 
 export function DiscoverSources(address: string): $CancellablePromise<$models.DiscoveredSource[] | null> {
     return $Call.ByID(1757992692, address);
+}
+
+export function DownloadArticleOffline(id: number, includeMedia: boolean): $CancellablePromise<$models.OfflineResult> {
+    return $Call.ByID(3012117380, id, includeMedia);
 }
 
 export function EnqueueArticle(id: number): $CancellablePromise<void> {
@@ -189,6 +205,10 @@ export function MarkLibraryRead(feedID: number, category: string | null): $Cance
     return $Call.ByID(1537310603, feedID, category);
 }
 
+export function OfflineStatus(): $CancellablePromise<$models.OfflineStatus> {
+    return $Call.ByID(4166425934);
+}
+
 export function OpenArticle(id: number): $CancellablePromise<$models.Article> {
     return $Call.ByID(1162337513, id);
 }
@@ -281,6 +301,10 @@ export function SetFeedCategory(feedID: number, category: string): $CancellableP
 
 export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<void> {
     return $Call.ByID(213587589, id, paused);
+}
+
+export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {
+    return $Call.ByID(1007426909, megabytes);
 }
 
 /**

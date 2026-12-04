@@ -102,6 +102,18 @@ export interface OPMLSource {
     "category": string;
 }
 
+export interface OfflineResult {
+    "downloaded": number;
+    "cached": number;
+    "warnings": string[] | null;
+}
+
+export interface OfflineStatus {
+    "usedBytes": number;
+    "limitBytes": number;
+    "files": number;
+}
+
 export interface ReaderStats {
     "totalArticles": number;
     "feedCounts": FeedCount[] | null;

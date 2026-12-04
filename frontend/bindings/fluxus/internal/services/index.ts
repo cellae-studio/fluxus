@@ -20,6 +20,8 @@ export type {
     FeedCount,
     NotificationRule,
     OPMLSource,
+    OfflineResult,
+    OfflineStatus,
     ReaderStats,
     SavedView,
     SourcePreview

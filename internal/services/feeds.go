@@ -114,6 +114,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateQueue(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateOffline(ctx, db); err != nil {
+		return err
+	}
 	return s.initSearch(ctx, db)
 }
 

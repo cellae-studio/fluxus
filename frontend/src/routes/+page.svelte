@@ -1,5 +1,6 @@
 <script lang="ts">
  import { onMount, tick } from 'svelte';
+ import OfflineTools from '#lib/components/OfflineTools.svelte';
  import ReadingQueue from '#lib/components/ReadingQueue.svelte';
  import AutomationTools from '#lib/components/AutomationTools.svelte';
  import Icon from '#lib/components/Icon.svelte';
@@ -67,6 +68,18 @@
  async function applyView(spec:SavedView){libraryMode=spec.mode;searchQuery=spec.query;categoryFilter=spec.category;deduplicate=spec.deduplicate;contentKind=spec.kind||'all';collectionId=spec.collectionId||0;view='reader';await load(spec.feedId);}
  async function afterRestore(){++loadSequence;collectionId=0;quotes=[];readingQueue=[];selected=0;categoryFilter=null;libraryMode='all';contentKind='all';searchQuery='';active=null;await syncSubscriptions();}
  async function beforeRestore(){const drain=readerSession.suspend();++loadSequence;active=null;readingQueue=[];loadingContent=false;await drain;return ()=>readerSession.resume();}
+ async function syncOfflineContent(){
+  if(!active)return;
+  const id=active.id,session=readerSession.capture(),sequence=loadSequence,location=view;
+  const current=()=>readerSession.current(session)&&sequence===loadSequence&&location===view&&active?.id===id;
+  if(!current())return;
+  try{
+   const stored=await DatabaseService.Article(id);if(!current()||!active)return;
+   const content={contentText:stored.contentText,contentMarkup:stored.contentMarkup};
+   const update=(article:Article)=>article.id===id||!!stored.canonicalKey&&article.canonicalKey===stored.canonicalKey?{...article,...content}:article;
+   active={...active,...content};articles=articles.map(update);latest=latest.map(update);readingQueue=readingQueue.map(update);
+  }catch(cause){if(current())error=String(cause);}
+ }
  let readerSize = $state(17);
  let readerWidth = $state(760);
  let loadingContent = $state(false);
@@ -354,7 +367,7 @@
  <aside class="nav-rail" aria-label="Compact navigation" inert={mobileNavActive}><button class="rail-brand" onclick={toggleSidebar} aria-label="Expand navigation"><img src={logo} width="27" height="27" alt=""/></button><button title="Reading desk" aria-label="Reading desk" class:current={view==='dashboard'} onclick={goHome}><Icon name="home"/></button><button title="All articles" aria-label="All articles" class:current={view==='reader'} onclick={()=>openMode('all')}><Icon name="inbox"/></button><button title="Read later" aria-label="Read later" onclick={()=>openMode('saved')}><Icon name="bookmark"/></button><button title="Discover" aria-label="Discover" class:current={view==='discover'} onclick={goDiscover}><Icon name="compass"/></button><button class="rail-expand" title="Expand navigation" aria-label="Expand navigation" onclick={toggleSidebar}><Icon name="sidebar"/></button></aside>
  {#if mobileNavActive}<button class="nav-backdrop" aria-label="Close navigation" onclick={()=>mobileNavOpen=false}></button>{/if}
  <div class="app-content" inert={mobileNavActive}>
-  <header class="topbar"><div class="breadcrumbs"><button class="icon-button" aria-label="Toggle navigation" onclick={toggleSidebar}><Icon name="sidebar" size={16}/></button><span class="breadcrumb-root">Workspace</span><Icon name="chevron" size={12}/><strong>{view==='dashboard'?'Reading desk':view==='discover'?'Discover':libraryTitle}</strong></div><div class="topbar-actions"><CommandPalette {commands} compact suppressed={mobileNavActive} id="global-command-palette-trigger" onerror={(cause)=>error=String(cause)}/><ReadingQueue {active} locked={busy} onbusy={(value)=>busy=value} onopen={async(article,queue)=>{mobileNavOpen=false;readingQueue=queue;await openArticle(article,true);}}/><AutomationTools {feeds} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions}/><SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} compact={viewportWidth<1200}/><ReaderTools {feeds} {currentView} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions} onapply={applyView} {beforeRestore} onrestore={afterRestore} compact={viewportWidth<1200}/><div class="topbar-separator"></div><ThemeSelect/><button class="du-btn du-btn-primary du-btn-sm add-source" disabled={busy} onclick={openAdd}><Icon name="plus" size={14}/><span>Add source</span></button></div></header>
+  <header class="topbar"><div class="breadcrumbs"><button class="icon-button" aria-label="Toggle navigation" onclick={toggleSidebar}><Icon name="sidebar" size={16}/></button><span class="breadcrumb-root">Workspace</span><Icon name="chevron" size={12}/><strong>{view==='dashboard'?'Reading desk':view==='discover'?'Discover':libraryTitle}</strong></div><div class="topbar-actions"><CommandPalette {commands} compact suppressed={mobileNavActive} id="global-command-palette-trigger" onerror={(cause)=>error=String(cause)}/><OfflineTools {active} locked={busy} onbusy={(value)=>busy=value} onsync={syncOfflineContent}/><ReadingQueue {active} locked={busy} onbusy={(value)=>busy=value} onopen={async(article,queue)=>{mobileNavOpen=false;readingQueue=queue;await openArticle(article,true);}}/><AutomationTools {feeds} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions}/><SubscriptionTools {feeds} onsync={syncSubscriptions} onbusy={(value)=>busy=value} locked={busy} compact={viewportWidth<1200}/><ReaderTools {feeds} {currentView} locked={busy} onbusy={(value)=>busy=value} onsync={syncSubscriptions} onapply={applyView} {beforeRestore} onrestore={afterRestore} compact={viewportWidth<1200}/><div class="topbar-separator"></div><ThemeSelect/><button class="du-btn du-btn-primary du-btn-sm add-source" disabled={busy} onclick={openAdd}><Icon name="plus" size={14}/><span>Add source</span></button></div></header>
   <section class="workspace" class:reading-workspace={view==='reader'} aria-label={view==='dashboard'?'Reading desk':view==='discover'?'Discover feeds':'Reader library'}>
    {#if error}<div class="error-notice" role="alert"><span>{error}</span><button aria-label="Dismiss error" onclick={()=>error=''}><Icon name="close" size={14}/></button></div>{/if}
    {#if view==='reader'}
