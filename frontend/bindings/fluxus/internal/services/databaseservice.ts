@@ -209,6 +209,13 @@ export function MarkLibraryRead(feedID: number, category: string | null): $Cance
     return $Call.ByID(1537310603, feedID, category);
 }
 
+/**
+ * NotebookMarkdown exports every annotation, including articles outside the current page.
+ */
+export function NotebookMarkdown(): $CancellablePromise<string> {
+    return $Call.ByID(4043454493);
+}
+
 export function OfflineStatus(): $CancellablePromise<$models.OfflineStatus> {
     return $Call.ByID(4166425934);
 }
@@ -280,6 +287,13 @@ export function SaveArticleRichContent(id: number, text: string, markup: string)
 
 export function SaveAutomationRule(r: $models.AutomationRule): $CancellablePromise<void> {
     return $Call.ByID(3314753341, r);
+}
+
+/**
+ * SaveMarkdownFile always asks for a destination; frontend callers cannot write arbitrary paths.
+ */
+export function SaveMarkdownFile(name: string, content: string): $CancellablePromise<boolean> {
+    return $Call.ByID(659390243, name, content);
 }
 
 export function SaveNotificationRule(rule: $models.NotificationRule): $CancellablePromise<void> {

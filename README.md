@@ -330,3 +330,7 @@ Open **Device synchronization** in the toolbar and enter a full HTTPS WebDAV fil
 Synchronization is manual. It sends sources, article content, read/saved state, reading positions, collections, notes, queue order, and rules. Downloads and device preferences stay local. The server must return strong ETags and honor conditional PUT requests; conflicting writes fail without replacing the local library.
 
 Changes since each device’s last successful sync are merged, including deletions. Concurrent field changes prefer the synchronizing device; editing a record while another device deletes it retains the edit. For a first sync, read/saved flags are combined. **First sync** discards the previous merge baseline and should be used when intentionally starting a new sync history.
+
+### Markdown export
+
+**Export Markdown** saves the current article with optional notes/highlights, or the entire notebook. Preview the generated snapshot, copy it, or choose a destination with the native Save dialog. Export includes currently cached content (or the feed summary); fetch full content in the reader first when needed. Images remain original web links. Files are limited to 10 MB.
