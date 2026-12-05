@@ -172,6 +172,15 @@ func portableBackup(b readerBackup) syncDocument {
 			doc.Records[syncKey("hidden", logicalKeys[key])] = recordOf(map[string]string{"_article": article, "_canonical": canonical})
 		}
 	}
+	for _, reminder := range b.Reminders {
+		if article := canon[reminder.CanonicalKey]; article != "" {
+			canonical := ""
+			if textField(doc.Records[article], "url") != "" {
+				canonical = logicalKeys[reminder.CanonicalKey]
+			}
+			doc.Records[syncKey("reminder", logicalKeys[reminder.CanonicalKey])] = recordOf(map[string]string{"_article": article, "_canonical": canonical, "dueAt": reminder.DueAt})
+		}
+	}
 	queue := []string{}
 	for _, key := range b.ReadingQueue {
 		if article := canon[key]; article != "" {
@@ -270,6 +279,13 @@ func validateSyncReferences(doc syncDocument) error {
 			if err := ref(record, "_article", "article", true); err != nil {
 				return err
 			}
+		case "reminder":
+			if _, err := requiredTextField(record, "dueAt"); err != nil {
+				return err
+			}
+			if err := ref(record, "_article", "article", true); err != nil {
+				return err
+			}
 		case "note", "hidden":
 			if err := ref(record, "_article", "article", true); err != nil {
 				return err
@@ -308,7 +324,7 @@ func normalizeSyncIDs(doc syncDocument) (syncDocument, error) {
 	result := syncDocument{Version: doc.Version, Records: map[string]syncRecord{}}
 	noteKeys := map[string]string{}
 	for key, record := range doc.Records {
-		if strings.HasPrefix(key, "membership:") || strings.HasPrefix(key, "hidden:") {
+		if strings.HasPrefix(key, "membership:") || strings.HasPrefix(key, "hidden:") || strings.HasPrefix(key, "reminder:") {
 			article := doc.Records[textField(record, "_article")]
 			logical := textField(article, "_feed") + "\x00" + textField(article, "identity")
 			canonical := ""
@@ -324,6 +340,11 @@ func normalizeSyncIDs(doc syncDocument) (syncDocument, error) {
 			putField(record, "_canonical", canonical)
 			if strings.HasPrefix(key, "membership:") {
 				key = syncKey("membership", textField(record, "_collection")+"\x00"+logical)
+			} else if strings.HasPrefix(key, "reminder:") {
+				key = syncKey("reminder", logical)
+				if _, exists := result.Records[key]; exists {
+					return doc, errors.New("duplicate sync reminder identity")
+				}
 			} else {
 				key = syncKey("hidden", logical)
 			}
@@ -384,7 +405,7 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 	ordered := make([]string, 0, len(doc.Records))
 	for key, record := range doc.Records {
 		kind, _, ok := strings.Cut(key, ":")
-		if !ok || !strings.Contains("|feed|article|state|collection|membership|note|hidden|queue|view|notification|automation|research|note-link|", "|"+kind+"|") || len(record) > 50 {
+		if !ok || !strings.Contains("|feed|article|state|collection|membership|note|hidden|queue|view|notification|automation|research|note-link|reminder|", "|"+kind+"|") || len(record) > 50 {
 			return b, errors.New("invalid sync record")
 		}
 		ordered = append(ordered, key)
@@ -492,6 +513,14 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 					b.Notes = append(b.Notes, n)
 				}
 			}
+		case strings.HasPrefix(key, "reminder:"):
+			if id := resolve(r); id != 0 {
+				due, err := requiredTextField(r, "dueAt")
+				if err != nil {
+					return b, err
+				}
+				b.Reminders = append(b.Reminders, ArticleReminder{CanonicalKey: articleKeys[id], DueAt: due})
+			}
 		case strings.HasPrefix(key, "hidden:"):
 			if id := resolve(r); id != 0 && !hiddenSeen[articleKeys[id]] {
 				b.Hidden = append(b.Hidden, articleKeys[id])
@@ -583,7 +612,7 @@ func sameRecord(a, b syncRecord) bool {
 }
 
 func sameSyncRecord(key string, a, b syncRecord) bool {
-	if a != nil && b != nil && (strings.HasPrefix(key, "membership:") || strings.HasPrefix(key, "hidden:") || strings.HasPrefix(key, "note:")) && textField(a, "_canonical") != "" && textField(a, "_canonical") == textField(b, "_canonical") {
+	if a != nil && b != nil && (strings.HasPrefix(key, "membership:") || strings.HasPrefix(key, "hidden:") || strings.HasPrefix(key, "note:") || strings.HasPrefix(key, "reminder:")) && textField(a, "_canonical") != "" && textField(a, "_canonical") == textField(b, "_canonical") {
 		first, second := syncRecord{}, syncRecord{}
 		for field, value := range a {
 			if field != "_article" {

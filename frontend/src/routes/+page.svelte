@@ -1,4 +1,5 @@
 <script lang="ts">
+ import ReminderTools from '#lib/components/ReminderTools.svelte';
  import SourceInsights from '#lib/components/SourceInsights.svelte';
  import ResearchTools from '#lib/components/ResearchTools.svelte';
  import NewsletterTools from '#lib/components/NewsletterTools.svelte';
@@ -235,6 +236,7 @@
  async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
  async function openMode(mode:string){mobileNavOpen=false;libraryMode=mode;selected=0;categoryFilter=null;collectionId=0;searchQuery='';contentKind='all';await changeLibrary();}
  const secondaryTools=$derived([
+  {id:'reading-reminders-trigger',label:'Reading reminders',icon:'clock',disabled:busy},
   {id:'source-insights-trigger',label:'Source insights',icon:'grid',disabled:busy},
   {id:'research-tools-trigger',label:'Research files',icon:'folder',disabled:busy},
   {id:'newsletter-tools-trigger',label:'Newsletter inbox',icon:'inbox',disabled:busy},
@@ -256,6 +258,7 @@
   {id:'newsletters',label:'Import email newsletters',disabled:busy,run:()=>openSecondaryTool('newsletter-tools-trigger')},
   {id:'research',label:'Open research files and linked quotes',disabled:busy,run:()=>openSecondaryTool('research-tools-trigger')},
   {id:'insights',label:'Compare source reading activity and shared links',disabled:busy,run:()=>openSecondaryTool('source-insights-trigger')},
+  {id:'reminders',label:'Schedule or review reading reminders',disabled:busy,run:()=>openSecondaryTool('reading-reminders-trigger')},
   {id:'timeline',label:'Open topic timeline',disabled:busy,run:()=>openSecondaryTool('topic-timeline-trigger')},
   {id:'daily',label:'Open daily selection',disabled:busy,run:()=>document.getElementById('daily-brief-trigger')?.click()},
   {id:'topics',label:'Follow topics across sources',disabled:busy,run:()=>document.getElementById('topic-tools-trigger')?.click()},
@@ -446,7 +449,7 @@
     </aside>{/if}
    </div>{/if}</div>{/key}
   </section>
-  <div class="speech-staging"><ReadAloud {active} locked={busy}/></div>
+  <div class="speech-staging"><ReminderTools {active} locked={busy} onbusy={(value)=>busy=value} onsync={()=>load(selected,true,true)} onopen={async(article)=>{await openArticle(article);return active?.id===article.id;}}/><ReadAloud {active} locked={busy}/></div>
   <PodcastPlayer locked={busy}/>
  </div>
 </main>

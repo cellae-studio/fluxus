@@ -364,3 +364,27 @@ The Chromium companion is in [`extensions/browser`](extensions/browser/README.md
 ### Daily selection
 
 **Daily selection** chooses a limited number of unread stories from selected followed topics, favoring source diversity. It checks the latest 100 matches per topic, excludes dated stories older than 7 days, and permits undated stories. Today's selection stays fixed after reading; **Regenerate** replaces it with currently unread matches. Selection history does not accumulate and stays on this device. The command palette exposes all of these tools.
+
+### Topic timelines and read aloud
+
+**More tools → Topic timeline** arranges the latest 1,000 matching stories from a followed topic by publication day. Undated entries remain separate; choose oldest or newest day first.
+
+**Listen to article** uses installed voices exposed as local by the operating system WebView. Fetch full text first to read the full article instead of its summary. Voice and speed are selectable, speech continues across navigation, and podcast/speech playback pause each other. Text is chunked for long articles; when word-boundary events are unavailable, resume accuracy is limited to chunk boundaries. Positions are remembered locally for up to 2,000 articles, excluded from backup/sync, and reset when the source text changes. No remote speech voices are selected. Voice availability depends on the WebView and installed OS voices. [Local speech voices](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService).
+
+### Newsletter inbox
+
+Import `.eml` messages or connect manually to an implicit-TLS IMAP server using a username and app password. The importer reads the latest 20 messages from the last 30 days in an ASCII-named folder, using `EXAMINE` and `BODY.PEEK[]` without changing read flags. OAuth-only providers can use file import. Credentials are kept only in memory; server, username, and folder preferences stay on the device. [IMAP protocol](https://www.rfc-editor.org/rfc/rfc9051.html).
+
+Imports accept up to 5 MB per message, 20 MB per batch, 1 MB of decoded text per article, 100 MIME parts, and depth 8. UTF-8 and Latin-1 bodies are supported; unsupported charsets are reported. Plain text is preferred over HTML. HTML is converted to text, and attachments/remote images are excluded. Message IDs deduplicate repeated imports. Imported email content becomes normal library data and is included in backup and WebDAV sync. Newsletter sources are local, paused entries and are not fetched as RSS feeds.
+
+### Research files and source insights
+
+A **Research file** uses an existing collection (or creates one). Collect articles, save their notes/quotes in the reader, then write a common overview and connect two notes with a relation such as “contrasts with.” Connections follow persistent note identities and appear wherever both notes are collected. The board shows the latest 1,000 notes. Overviews are limited to 100 KB; connections are limited to 20,000 globally. Research data is included in backup and sync, and can be exported as Markdown. Unsaved overview drafts survive connection edits.
+
+**Source insights** compares stored/opened/read/saved counts, average scrolling progress for opened articles, and canonical links shared with other sources. Hidden items are included in stored totals; automation may affect read flags. These metrics describe personal usage and overlap, not a publisher’s accuracy or trustworthiness.
+
+### Reading reminders
+
+Schedule an article from **More tools → Reading reminders**. Scheduling also saves it to Read later. Up to 500 reminders can be active, with dates up to five years ahead. Snooze for tomorrow/next week, dismiss, or open and complete a reminder. Reminders share canonical article identities, survive representative-copy changes, and are included in backup and sync.
+
+While Fluxus is open, due reminders appear in an in-app banner. The desktop notification service checks every 30 seconds when available and authorized; it does not request permission automatically. Missed reminders remain available on the next launch. Delivery markers remain local to each device and are excluded from backup/sync. Fluxus does not run a reminder daemon while closed.

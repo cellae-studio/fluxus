@@ -20,6 +20,8 @@ import (
 // DatabaseService owns the application's SQLite connection pool.
 // Add domain-specific queries here rather than exposing arbitrary SQL to the UI.
 type DatabaseService struct {
+	reminderCancel    context.CancelFunc
+	reminderDone      chan struct{}
 	browserMu         sync.Mutex
 	browserServer     *http.Server
 	syncMu            sync.Mutex
@@ -92,6 +94,7 @@ func (s *DatabaseService) ServiceStartup(ctx context.Context, options applicatio
 		s.notificationErr = s.notifier.ServiceStartup(ctx, options)
 		s.notificationReady = s.notificationErr == nil
 	}
+	s.startReminderLoop()
 	return nil
 }
 
@@ -99,6 +102,12 @@ func (s *DatabaseService) ServiceShutdown() error {
 	bridgeErr := s.DisableBrowserConnection()
 	s.CancelSync()
 	s.CancelOfflineDownload()
+	if s.reminderCancel != nil {
+		s.reminderCancel()
+		<-s.reminderDone
+		s.reminderCancel = nil
+		s.reminderDone = nil
+	}
 	s.offlineMu.Lock()
 	defer s.offlineMu.Unlock()
 	var notificationErr error
