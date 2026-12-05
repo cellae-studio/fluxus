@@ -132,6 +132,23 @@ export interface OPMLSource {
     "category": string;
 }
 
+export interface OfflineCleanupPolicy {
+    "enabled": boolean;
+    "days": number;
+}
+
+export interface OfflineCleanupPreview {
+    "files": number;
+    "bytes": number;
+    "protectedFiles": number;
+}
+
+export interface OfflineCleanupResult {
+    "removed": number;
+    "bytes": number;
+    "warnings": string[] | null;
+}
+
 export interface OfflineResult {
     "downloaded": number;
     "cached": number;

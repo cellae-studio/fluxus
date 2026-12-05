@@ -31,7 +31,17 @@ type OfflineResult struct {
 }
 
 func migrateOffline(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS offline_assets(url TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,mime TEXT NOT NULL,size INTEGER NOT NULL,created_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS local_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);`)
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS offline_assets(url TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,mime TEXT NOT NULL,size INTEGER NOT NULL,created_at TEXT NOT NULL,last_accessed TEXT NOT NULL DEFAULT '');CREATE TABLE IF NOT EXISTS local_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);`)
+	if err != nil {
+		return err
+	}
+	var exists int
+	if err = db.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('offline_assets') WHERE name='last_accessed'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		_, err = db.ExecContext(ctx, "ALTER TABLE offline_assets ADD COLUMN last_accessed TEXT NOT NULL DEFAULT ''")
+	}
 	return err
 }
 func (s *DatabaseService) OfflineStatus() (OfflineStatus, error) {
@@ -87,6 +97,9 @@ func (s *DatabaseService) CachedAssetURLs(addresses []string) (map[string]string
 			return nil, err
 		}
 		if _, err := os.Stat(filepath.Join(filepath.Dir(s.path), "offline", key+".bin")); err == nil {
+			if err = s.touchOfflineAsset(key); err != nil {
+				return nil, err
+			}
 			result[address] = "/_fluxus/offline/" + key
 		}
 	}
@@ -126,6 +139,12 @@ func (s *DatabaseService) OfflineMiddleware(next http.Handler) http.Handler {
 		if err != nil || !info.Mode().IsRegular() {
 			http.NotFound(w, r)
 			return
+		}
+		if r.Method == http.MethodGet {
+			if err = s.touchOfflineAsset(key); err != nil {
+				http.Error(w, "offline cache unavailable", http.StatusServiceUnavailable)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", kind)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -224,7 +243,7 @@ func (s *DatabaseService) cacheOfflineAsset(ctx context.Context, address string)
 	}
 	if exists > 0 {
 		if _, err = os.Stat(target); err == nil {
-			return true, nil
+			return true, s.touchOfflineAsset(key)
 		}
 	}
 	status, err := s.OfflineStatus()
@@ -334,4 +353,10 @@ func (s *DatabaseService) ClearOfflineDownloads() error {
 		}
 	}
 	return nil
+}
+
+func (s *DatabaseService) touchOfflineAsset(key string) error {
+	now := time.Now().UTC()
+	_, err := s.db.Exec("UPDATE offline_assets SET last_accessed=? WHERE key=? AND (last_accessed='' OR last_accessed<?)", now.Format(time.RFC3339), key, now.Add(-time.Hour).Format(time.RFC3339))
+	return err
 }

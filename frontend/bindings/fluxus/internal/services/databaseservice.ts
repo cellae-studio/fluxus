@@ -73,6 +73,10 @@ export function CancelSync(): $CancellablePromise<void> {
     return $Call.ByID(4150769024);
 }
 
+export function CleanupOfflineStorage(days: number): $CancellablePromise<$models.OfflineCleanupResult> {
+    return $Call.ByID(3402604795, days);
+}
+
 export function ClearOfflineDownloads(): $CancellablePromise<void> {
     return $Call.ByID(2098053674);
 }
@@ -316,6 +320,14 @@ export function NotificationQuietHours(): $CancellablePromise<$models.QuietHours
     return $Call.ByID(3448172549);
 }
 
+export function OfflineArticleProtected(id: number): $CancellablePromise<boolean> {
+    return $Call.ByID(3150045548, id);
+}
+
+export function OfflineCleanupPolicy(): $CancellablePromise<$models.OfflineCleanupPolicy> {
+    return $Call.ByID(1767190738);
+}
+
 export function OfflineStatus(): $CancellablePromise<$models.OfflineStatus> {
     return $Call.ByID(4166425934);
 }
@@ -338,6 +350,10 @@ export function PreviewAutomationRule(id: number): $CancellablePromise<number> {
 
 export function PreviewBackup(content: string): $CancellablePromise<$models.BackupInfo> {
     return $Call.ByID(2912863665, content);
+}
+
+export function PreviewOfflineCleanup(days: number): $CancellablePromise<$models.OfflineCleanupPreview> {
+    return $Call.ByID(220468994, days);
 }
 
 /**
@@ -392,6 +408,10 @@ export function RestoreBackup(content: string, confirmed: boolean): $Cancellable
 
 export function RestoreHiddenArticle(id: number): $CancellablePromise<void> {
     return $Call.ByID(133238853, id);
+}
+
+export function RunAutomaticOfflineCleanup(): $CancellablePromise<$models.OfflineCleanupResult> {
+    return $Call.ByID(1979478536);
 }
 
 export function SaveArticleContent(id: number, text: string): $CancellablePromise<void> {
@@ -478,6 +498,14 @@ export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<
 
 export function SetNotificationQuietHours(enabled: boolean, start: string, end: string): $CancellablePromise<void> {
     return $Call.ByID(2035793031, enabled, start, end);
+}
+
+export function SetOfflineArticleProtected(id: number, $protected: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3340183706, id, $protected);
+}
+
+export function SetOfflineCleanupPolicy(enabled: boolean, days: number): $CancellablePromise<void> {
+    return $Call.ByID(3518846512, enabled, days);
 }
 
 export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {
