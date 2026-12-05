@@ -156,6 +156,13 @@ export interface PodcastPosition {
     "updatedAt": string;
 }
 
+export interface QuietHours {
+    "enabled": boolean;
+    "start": string;
+    "end": string;
+    "active": boolean;
+}
+
 export interface ReaderStats {
     "totalArticles": number;
     "feedCounts": FeedCount[] | null;

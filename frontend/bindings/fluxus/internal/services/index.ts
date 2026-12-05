@@ -28,6 +28,7 @@ export type {
     OfflineStatus,
     PDFDocument,
     PodcastPosition,
+    QuietHours,
     ReaderStats,
     ReminderItem,
     ResearchFile,

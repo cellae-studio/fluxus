@@ -128,6 +128,9 @@ func (s *DatabaseService) FlushNotifications() (int, error) {
 	}
 	s.notificationMu.Lock()
 	defer s.notificationMu.Unlock()
+	if quiet, err := s.notificationsQuiet(); err != nil || quiet {
+		return 0, err
+	}
 	rows, err := s.db.Query("SELECT q.id,a.title FROM notification_queue q JOIN articles a ON a.id=q.article_id ORDER BY q.id LIMIT 50")
 	if err != nil {
 		return 0, err

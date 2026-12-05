@@ -300,6 +300,10 @@ export function NotebookMarkdown(): $CancellablePromise<string> {
     return $Call.ByID(4043454493);
 }
 
+export function NotificationQuietHours(): $CancellablePromise<$models.QuietHours> {
+    return $Call.ByID(3448172549);
+}
+
 export function OfflineStatus(): $CancellablePromise<$models.OfflineStatus> {
     return $Call.ByID(4166425934);
 }
@@ -450,6 +454,10 @@ export function SetFeedCategory(feedID: number, category: string): $CancellableP
 
 export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<void> {
     return $Call.ByID(213587589, id, paused);
+}
+
+export function SetNotificationQuietHours(enabled: boolean, start: string, end: string): $CancellablePromise<void> {
+    return $Call.ByID(2035793031, enabled, start, end);
 }
 
 export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {

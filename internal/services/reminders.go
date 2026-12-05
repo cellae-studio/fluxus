@@ -113,6 +113,9 @@ func (s *DatabaseService) FlushReadingReminders() (int, error) {
 	}
 	s.notificationMu.Lock()
 	defer s.notificationMu.Unlock()
+	if quiet, err := s.notificationsQuiet(); err != nil || quiet {
+		return 0, err
+	}
 	if !s.notificationReady {
 		return 0, nil
 	}
@@ -210,6 +213,7 @@ func (s *DatabaseService) startReminderLoop() {
 				return
 			case <-timer.C:
 				_, _ = s.FlushReadingReminders()
+				_, _ = s.FlushNotifications()
 			}
 		}
 	}()
