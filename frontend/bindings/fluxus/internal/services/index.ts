@@ -29,5 +29,6 @@ export type {
     SavedView,
     SourcePreview,
     SyncOptions,
-    SyncResult
+    SyncResult,
+    TimelineDay
 } from "./models.js";

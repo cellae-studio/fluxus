@@ -387,6 +387,10 @@ export function SyncLibrary(options: $models.SyncOptions): $CancellablePromise<$
     return $Call.ByID(366227289, options);
 }
 
+export function TopicTimeline(topicID: number): $CancellablePromise<$models.TimelineDay[] | null> {
+    return $Call.ByID(2876883171, topicID);
+}
+
 /**
  * TranslateText sends only the supplied plain text to the explicitly selected provider.
  */

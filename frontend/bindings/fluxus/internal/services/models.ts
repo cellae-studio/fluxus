@@ -174,3 +174,8 @@ export interface SyncResult {
     "notes": number;
     "conflicts": number;
 }
+
+export interface TimelineDay {
+    "date": string;
+    "articles": Article[] | null;
+}
