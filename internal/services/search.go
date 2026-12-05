@@ -39,6 +39,21 @@ func (s *DatabaseService) initSearch(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	var notesExisting int
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name='notes_search'").Scan(&notesExisting); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `CREATE VIRTUAL TABLE IF NOT EXISTS notes_search USING fts5(quote,text,content='article_notes',content_rowid='id',tokenize='unicode61');
+ CREATE TRIGGER IF NOT EXISTS notes_search_insert AFTER INSERT ON article_notes BEGIN INSERT INTO notes_search(rowid,quote,text) VALUES(new.id,new.quote,new.text); END;
+ CREATE TRIGGER IF NOT EXISTS notes_search_delete AFTER DELETE ON article_notes BEGIN INSERT INTO notes_search(notes_search,rowid,quote,text) VALUES('delete',old.id,old.quote,old.text); END;
+ CREATE TRIGGER IF NOT EXISTS notes_search_update AFTER UPDATE OF quote,text ON article_notes BEGIN INSERT INTO notes_search(notes_search,rowid,quote,text) VALUES('delete',old.id,old.quote,old.text); INSERT INTO notes_search(rowid,quote,text) VALUES(new.id,new.quote,new.text); END;`); err != nil {
+		return err
+	}
+	if notesExisting == 0 {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO notes_search(notes_search) VALUES('rebuild')"); err != nil {
+			return err
+		}
+	}
 	if existing == 0 {
 		if _, err = tx.ExecContext(ctx, "INSERT INTO articles_search(articles_search) VALUES('rebuild')"); err != nil {
 			return err

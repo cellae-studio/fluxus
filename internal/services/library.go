@@ -134,12 +134,12 @@ func (s *DatabaseService) LibraryCollection(feedID int64, category *string, mode
 	}
 	if query != "" {
 		if s.fts {
-			sqlQuery += ` AND a.id IN (SELECT rowid FROM articles_search WHERE articles_search MATCH ?)`
-			args = append(args, searchTerms(query))
+			sqlQuery += ` AND (a.id IN (SELECT rowid FROM articles_search WHERE articles_search MATCH ?) OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND n.id IN (SELECT rowid FROM notes_search WHERE notes_search MATCH ?)))`
+			args = append(args, searchTerms(query), searchTerms(query))
 		} else {
-			sqlQuery += ` AND (a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\')`
+			sqlQuery += ` AND (a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\' OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND (n.quote LIKE ? ESCAPE '\' OR n.text LIKE ? ESCAPE '\')))`
 			pattern := "%" + escapeLike(query) + "%"
-			args = append(args, pattern, pattern, pattern)
+			args = append(args, pattern, pattern, pattern, pattern, pattern)
 		}
 	}
 	if deduplicate {
