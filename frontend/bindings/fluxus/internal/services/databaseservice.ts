@@ -45,6 +45,10 @@ export function Article(id: number): $CancellablePromise<$models.Article> {
     return $Call.ByID(2948197117, id);
 }
 
+export function BrowserConnection(): $CancellablePromise<$models.BrowserConnection> {
+    return $Call.ByID(943822611);
+}
+
 export function BulkEditFeeds(ids: number[] | null, category: string, remove: boolean): $CancellablePromise<void> {
     return $Call.ByID(2223924930, ids, category, remove);
 }
@@ -89,12 +93,20 @@ export function DeleteSavedView(id: number): $CancellablePromise<void> {
     return $Call.ByID(2380463616, id);
 }
 
+export function DisableBrowserConnection(): $CancellablePromise<void> {
+    return $Call.ByID(363308913);
+}
+
 export function DiscoverSources(address: string): $CancellablePromise<$models.DiscoveredSource[] | null> {
     return $Call.ByID(1757992692, address);
 }
 
 export function DownloadArticleOffline(id: number, includeMedia: boolean): $CancellablePromise<$models.OfflineResult> {
     return $Call.ByID(3012117380, id, includeMedia);
+}
+
+export function EnableBrowserConnection(): $CancellablePromise<$models.BrowserConnection> {
+    return $Call.ByID(2415357618);
 }
 
 export function EnqueueArticle(id: number): $CancellablePromise<void> {
@@ -318,6 +330,10 @@ export function SaveNotificationRule(rule: $models.NotificationRule): $Cancellab
 
 export function SavePodcastPosition(articleID: number, position: number, duration: number, speed: number): $CancellablePromise<void> {
     return $Call.ByID(2118787603, articleID, position, duration, speed);
+}
+
+export function SaveReadingLink(address: string, title: string): $CancellablePromise<void> {
+    return $Call.ByID(2215189480, address, title);
 }
 
 export function SaveReadingPosition(id: number, progress: number): $CancellablePromise<void> {

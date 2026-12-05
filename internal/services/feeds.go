@@ -164,6 +164,18 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	if s.db == nil {
 		return Feed{}, errors.New("database is not initialized")
 	}
+	if address == savedPagesURL {
+		feeds, err := s.ListFeeds()
+		if err != nil {
+			return Feed{}, err
+		}
+		for _, f := range feeds {
+			if f.URL == savedPagesURL {
+				return f, nil
+			}
+		}
+		return Feed{}, errors.New("save a page to create the Saved pages source")
+	}
 	address, err := resolveFeedAddress(address)
 	if err != nil {
 		return Feed{}, err

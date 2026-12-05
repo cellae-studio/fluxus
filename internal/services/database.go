@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 // DatabaseService owns the application's SQLite connection pool.
 // Add domain-specific queries here rather than exposing arbitrary SQL to the UI.
 type DatabaseService struct {
+	browserMu         sync.Mutex
+	browserServer     *http.Server
 	syncMu            sync.Mutex
 	syncCancelMu      sync.Mutex
 	syncCancel        context.CancelFunc
@@ -93,6 +96,7 @@ func (s *DatabaseService) ServiceStartup(ctx context.Context, options applicatio
 }
 
 func (s *DatabaseService) ServiceShutdown() error {
+	bridgeErr := s.DisableBrowserConnection()
 	s.CancelSync()
 	s.CancelOfflineDownload()
 	s.offlineMu.Lock()
@@ -105,7 +109,7 @@ func (s *DatabaseService) ServiceShutdown() error {
 	if s.db == nil {
 		return nil
 	}
-	return errors.Join(s.db.Close(), notificationErr)
+	return errors.Join(s.db.Close(), notificationErr, bridgeErr)
 }
 
 // Info confirms that SQLite is connected and reports its version and file path.

@@ -13,6 +13,7 @@ export type {
     ArticleNote,
     AutomationRule,
     BackupInfo,
+    BrowserConnection,
     Collection,
     DatabaseInfo,
     DiscoveredSource,

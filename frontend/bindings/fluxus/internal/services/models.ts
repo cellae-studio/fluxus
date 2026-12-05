@@ -52,6 +52,12 @@ export interface BackupInfo {
     "rules": number;
 }
 
+export interface BrowserConnection {
+    "enabled": boolean;
+    "url": string;
+    "token": string;
+}
+
 export interface Collection {
     "id": number;
     "name": string;
