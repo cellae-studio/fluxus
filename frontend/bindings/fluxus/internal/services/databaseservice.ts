@@ -363,6 +363,13 @@ export function SyncLibrary(options: $models.SyncOptions): $CancellablePromise<$
     return $Call.ByID(366227289, options);
 }
 
+/**
+ * TranslateText sends only the supplied plain text to the explicitly selected provider.
+ */
+export function TranslateText(endpoint: string, key: string, source: string, target: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(992751418, endpoint, key, source, target, text);
+}
+
 export function UpdateArticleNote(id: number, text: string): $CancellablePromise<void> {
     return $Call.ByID(1757190990, id, text);
 }

@@ -133,15 +133,24 @@ func (s *DatabaseService) LibraryCollection(feedID int64, category *string, mode
 		return nil, errors.New("search query must be 500 bytes or fewer")
 	}
 	if query != "" {
-		if s.fts {
-			sqlQuery += ` AND (a.id IN (SELECT rowid FROM articles_search WHERE articles_search MATCH ?) OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND n.id IN (SELECT rowid FROM notes_search WHERE notes_search MATCH ?)))`
-			args = append(args, searchTerms(query), searchTerms(query))
-		} else {
-			sqlQuery += ` AND (a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\' OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND (n.quote LIKE ? ESCAPE '\' OR n.text LIKE ? ESCAPE '\')))`
-			pattern := "%" + escapeLike(query) + "%"
-			args = append(args, pattern, pattern, pattern, pattern, pattern)
+		terms, err := topicSearchTerms(query)
+		if err != nil {
+			return nil, err
 		}
+		conditions := []string{}
+		for _, term := range terms {
+			if s.fts {
+				conditions = append(conditions, `(a.id IN (SELECT rowid FROM articles_search WHERE articles_search MATCH ?) OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND n.id IN (SELECT rowid FROM notes_search WHERE notes_search MATCH ?)))`)
+				args = append(args, searchTerms(term), searchTerms(term))
+			} else {
+				conditions = append(conditions, `(a.title LIKE ? ESCAPE '\' OR a.summary LIKE ? ESCAPE '\' OR a.content_text LIKE ? ESCAPE '\' OR EXISTS(SELECT 1 FROM article_notes n JOIN articles owner ON owner.id=n.article_id WHERE (owner.id=a.id OR (a.canonical_key!='' AND owner.canonical_key=a.canonical_key)) AND (n.quote LIKE ? ESCAPE '\' OR n.text LIKE ? ESCAPE '\')))`)
+				pattern := "%" + escapeLike(term) + "%"
+				args = append(args, pattern, pattern, pattern, pattern, pattern)
+			}
+		}
+		sqlQuery += " AND (" + strings.Join(conditions, " OR ") + ")"
 	}
+
 	if deduplicate {
 		sqlQuery = strings.Replace(sqlQuery, "SELECT "+articleColumns, "WITH matching AS (SELECT a.id,ROW_NUMBER() OVER(PARTITION BY CASE WHEN a.canonical_key='' THEN CAST(a.id AS TEXT) ELSE a.canonical_key END ORDER BY a.id DESC) AS duplicate_rank", 1) + ") SELECT " + articleColumns + " FROM articles a JOIN matching m ON m.id=a.id WHERE m.duplicate_rank=1"
 	}
