@@ -34,6 +34,18 @@ func textField(r syncRecord, key string) string {
 	_ = json.Unmarshal(r[key], &value)
 	return value
 }
+
+func requiredTextField(r syncRecord, key string) (string, error) {
+	raw := bytes.TrimSpace(r[key])
+	if len(raw) == 0 || raw[0] != '"' {
+		return "", fmt.Errorf("sync field %s must be a string", key)
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", err
+	}
+	return value, nil
+}
 func decodeRecord(r syncRecord, target any) error {
 	data, err := json.Marshal(r)
 	if err != nil {
@@ -145,6 +157,12 @@ func portableBackup(b readerBackup) syncDocument {
 		putField(r, "_canonical", canonicalURL(n.ArticleID))
 		doc.Records[syncKey("note", n.UID)] = r
 	}
+	for _, file := range b.Research {
+		doc.Records[syncKey("research", file.Name)] = recordOf(map[string]string{"_collection": syncKey("collection", file.Name), "text": file.Text})
+	}
+	for _, link := range b.NoteLinks {
+		doc.Records[syncKey("note-link", link.From+"\x00"+link.To)] = recordOf(map[string]string{"_from": syncKey("note", link.From), "_to": syncKey("note", link.To), "label": link.Label})
+	}
 	for _, key := range b.Hidden {
 		if article := canon[key]; article != "" {
 			canonical := ""
@@ -234,6 +252,17 @@ func validateSyncReferences(doc syncDocument) error {
 			if err := ref(record, "_state", "state", true); err != nil {
 				return err
 			}
+		case "research":
+			if err := ref(record, "_collection", "collection", true); err != nil {
+				return err
+			}
+		case "note-link":
+			if err := ref(record, "_from", "note", true); err != nil {
+				return err
+			}
+			if err := ref(record, "_to", "note", true); err != nil {
+				return err
+			}
 		case "membership":
 			if err := ref(record, "_collection", "collection", true); err != nil {
 				return err
@@ -277,6 +306,7 @@ func validateSyncReferences(doc syncDocument) error {
 
 func normalizeSyncIDs(doc syncDocument) (syncDocument, error) {
 	result := syncDocument{Version: doc.Version, Records: map[string]syncRecord{}}
+	noteKeys := map[string]string{}
 	for key, record := range doc.Records {
 		if strings.HasPrefix(key, "membership:") || strings.HasPrefix(key, "hidden:") {
 			article := doc.Records[textField(record, "_article")]
@@ -299,6 +329,7 @@ func normalizeSyncIDs(doc syncDocument) (syncDocument, error) {
 			}
 		}
 		if strings.HasPrefix(key, "note:") {
+			oldKey := key
 			var uid string
 			if raw, ok := record["uid"]; ok {
 				if err := json.Unmarshal(raw, &uid); err != nil {
@@ -318,11 +349,30 @@ func normalizeSyncIDs(doc syncDocument) (syncDocument, error) {
 				return doc, errors.New("invalid sync note identity")
 			}
 			key = syncKey("note", uid)
+			noteKeys[oldKey] = key
 			if result.Records[key] != nil {
 				return doc, errors.New("duplicate sync note identity")
 			}
 		}
 		result.Records[key] = record
+	}
+	for key, record := range result.Records {
+		if !strings.HasPrefix(key, "note-link:") {
+			continue
+		}
+		copy := syncRecord{}
+		for field, value := range record {
+			copy[field] = value
+		}
+		for _, field := range []string{"_from", "_to"} {
+			if normalized, ok := noteKeys[textField(record, field)]; ok {
+				putField(copy, field, normalized)
+			}
+		}
+		result.Records[key] = copy
+	}
+	if err := validateSyncReferences(result); err != nil {
+		return doc, err
 	}
 	return result, nil
 }
@@ -334,7 +384,7 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 	ordered := make([]string, 0, len(doc.Records))
 	for key, record := range doc.Records {
 		kind, _, ok := strings.Cut(key, ":")
-		if !ok || !strings.Contains("|feed|article|state|collection|membership|note|hidden|queue|view|notification|automation|", "|"+kind+"|") || len(record) > 50 {
+		if !ok || !strings.Contains("|feed|article|state|collection|membership|note|hidden|queue|view|notification|automation|research|note-link|", "|"+kind+"|") || len(record) > 50 {
 			return b, errors.New("invalid sync record")
 		}
 		ordered = append(ordered, key)
@@ -495,6 +545,28 @@ func restorePortable(doc syncDocument) (readerBackup, error) {
 			if id := articles[ref]; id != 0 && !seen[articleKeys[id]] {
 				b.ReadingQueue = append(b.ReadingQueue, articleKeys[id])
 				seen[articleKeys[id]] = true
+			}
+		}
+	}
+	for _, key := range ordered {
+		r := doc.Records[key]
+		if strings.HasPrefix(key, "research:") {
+			text, err := requiredTextField(r, "text")
+			if err != nil {
+				return b, err
+			}
+			if id := groups[textField(r, "_collection")]; id != 0 {
+				b.Research = append(b.Research, ResearchSummary{Name: b.Collections[id-1].Name, Text: text})
+			}
+		} else if strings.HasPrefix(key, "note-link:") {
+			label, err := requiredTextField(r, "label")
+			if err != nil {
+				return b, err
+			}
+			from := textField(doc.Records[textField(r, "_from")], "uid")
+			to := textField(doc.Records[textField(r, "_to")], "uid")
+			if notesSeen[from] && notesSeen[to] {
+				b.NoteLinks = append(b.NoteLinks, ResearchLink{From: from, To: to, Label: label})
 			}
 		}
 	}

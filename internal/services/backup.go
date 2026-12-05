@@ -27,6 +27,8 @@ type backupArticle struct {
 	Identity string `json:"identity"`
 }
 type readerBackup struct {
+	Research           []ResearchSummary  `json:"research,omitempty"`
+	NoteLinks          []ResearchLink     `json:"noteLinks,omitempty"`
 	Podcasts           []PodcastPosition  `json:"podcasts,omitempty"`
 	ReadingQueue       []string           `json:"readingQueue"`
 	Automation         []AutomationRule   `json:"automation"`
@@ -213,6 +215,10 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	if err != nil {
 		return result, err
 	}
+	result.Research, result.NoteLinks, err = researchSnapshot(tx)
+	if err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
 }
 func parseBackup(content string) (readerBackup, error) {
@@ -314,6 +320,24 @@ func parseBackup(content string) (readerBackup, error) {
 		}
 		notes[n.ID] = true
 		noteUIDs[n.UID] = true
+	}
+	if len(backup.Research) > 1000 || len(backup.NoteLinks) > 20000 {
+		return backup, errors.New("research backup exceeds record limits")
+	}
+	researchNames := map[string]bool{}
+	for _, file := range backup.Research {
+		if !collectionNames[file.Name] || researchNames[file.Name] || len(file.Text) > 100000 {
+			return backup, errors.New("invalid research overview")
+		}
+		researchNames[file.Name] = true
+	}
+	linkKeys := map[string]bool{}
+	for _, link := range backup.NoteLinks {
+		key := link.From + "\x00" + link.To
+		if link.From == link.To || !noteUIDs[link.From] || !noteUIDs[link.To] || linkKeys[key] || utf8.RuneCountInString(link.Label) > 300 {
+			return backup, errors.New("invalid research note link")
+		}
+		linkKeys[key] = true
 	}
 	if len(backup.Automation) > 1000 || len(backup.Hidden) > 200000 {
 		return backup, errors.New("too many automation records")
@@ -432,7 +456,7 @@ func restoreBackupRecords(tx interface {
 	Exec(string, ...any) (sql.Result, error)
 }, b readerBackup) error {
 	var err error
-	if _, err = tx.Exec("DELETE FROM podcast_positions;DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
+	if _, err = tx.Exec("DELETE FROM research_links;DELETE FROM research_files;DELETE FROM podcast_positions;DELETE FROM reading_queue;DELETE FROM automation_rules;DELETE FROM article_visibility;DELETE FROM notification_queue;DELETE FROM notification_rules;DELETE FROM saved_views;DELETE FROM article_notes;DELETE FROM collection_articles;DELETE FROM collections;DELETE FROM articles;DELETE FROM feeds;"); err != nil {
 		return err
 	}
 	for _, f := range b.Feeds {
@@ -464,6 +488,16 @@ func restoreBackupRecords(tx interface {
 	}
 	for _, n := range b.Notes {
 		if _, err = tx.Exec("INSERT INTO article_notes(id,article_id,quote,text,created_at,uid) VALUES(?,?,?,?,?,?)", n.ID, n.ArticleID, n.Quote, n.Text, n.CreatedAt, n.UID); err != nil {
+			return err
+		}
+	}
+	for _, file := range b.Research {
+		if _, err = tx.Exec("INSERT INTO research_files(collection_name,overview) VALUES(?,?)", file.Name, file.Text); err != nil {
+			return err
+		}
+	}
+	for _, link := range b.NoteLinks {
+		if _, err = tx.Exec("INSERT INTO research_links(from_uid,to_uid,label) VALUES(?,?,?)", link.From, link.To, link.Label); err != nil {
 			return err
 		}
 	}

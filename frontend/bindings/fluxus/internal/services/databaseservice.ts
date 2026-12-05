@@ -85,6 +85,10 @@ export function DeleteArticleNote(id: number): $CancellablePromise<void> {
     return $Call.ByID(1499782704, id);
 }
 
+export function DeleteArticleReminder(key: string): $CancellablePromise<void> {
+    return $Call.ByID(3871683362, key);
+}
+
 export function DeleteAutomationRule(id: number): $CancellablePromise<void> {
     return $Call.ByID(2936765111, id);
 }
@@ -152,6 +156,10 @@ export function FlushNotifications(): $CancellablePromise<number> {
     return $Call.ByID(2127396459);
 }
 
+export function FlushReadingReminders(): $CancellablePromise<number> {
+    return $Call.ByID(309202706);
+}
+
 export function FollowTopic(name: string, keywords: string): $CancellablePromise<void> {
     return $Call.ByID(2182986747, name, keywords);
 }
@@ -200,6 +208,10 @@ export function LinkResearchNotes(collectionID: number, $from: string, to: strin
 
 export function ListArticleNotes(articleID: number): $CancellablePromise<$models.ArticleNote[] | null> {
     return $Call.ByID(1154663414, articleID);
+}
+
+export function ListArticleReminders(dueOnly: boolean): $CancellablePromise<$models.ReminderItem[] | null> {
+    return $Call.ByID(238934456, dueOnly);
 }
 
 export function ListArticles(feedID: number): $CancellablePromise<$models.Article[] | null> {
@@ -388,6 +400,10 @@ export function SetArticleRead(id: number, read: boolean): $CancellablePromise<v
     return $Call.ByID(1275241427, id, read);
 }
 
+export function SetArticleReminder(id: number, due: string): $CancellablePromise<void> {
+    return $Call.ByID(461668213, id, due);
+}
+
 export function SetArticleSaved(id: number, saved: boolean): $CancellablePromise<void> {
     return $Call.ByID(2439859258, id, saved);
 }
@@ -402,6 +418,10 @@ export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<
 
 export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {
     return $Call.ByID(1007426909, megabytes);
+}
+
+export function SourceInsights(): $CancellablePromise<$models.SourceInsight[] | null> {
+    return $Call.ByID(273557009);
 }
 
 export function SpeechState(id: number, text: string): $CancellablePromise<$models.SpeechState> {

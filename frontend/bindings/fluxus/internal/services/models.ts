@@ -147,6 +147,14 @@ export interface ReaderStats {
     "feedCounts": FeedCount[] | null;
 }
 
+export interface ReminderItem {
+    "articleId": number;
+    "canonicalKey": string;
+    "title": string;
+    "feedId": number;
+    "dueAt": string;
+}
+
 export interface ResearchFile {
     "name": string;
     "overview": string;
@@ -164,6 +172,7 @@ export interface ResearchQuote {
     "uid": string;
     "articleId": number;
     "title": string;
+    "url": string;
     "quote": string;
     "text": string;
 }
@@ -178,6 +187,18 @@ export interface SavedView {
     "mode": string;
     "query": string;
     "deduplicate": boolean;
+}
+
+export interface SourceInsight {
+    "feedId": number;
+    "title": string;
+    "total": number;
+    "read": number;
+    "opened": number;
+    "saved": number;
+    "sharedLinks": number;
+    "averageProgress": number;
+    "lastOpened": string;
 }
 
 export interface SourcePreview {

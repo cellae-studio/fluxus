@@ -123,6 +123,9 @@ func (s *DatabaseService) initFeeds(ctx context.Context, db *sql.DB) error {
 	if err = migrateRevisions(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateResearch(ctx, db); err != nil {
+		return err
+	}
 	if err = migrateSync(ctx, db); err != nil {
 		return err
 	}

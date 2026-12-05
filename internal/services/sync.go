@@ -33,7 +33,7 @@ func migrateSync(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS sync_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);INSERT OR IGNORE INTO sync_revision(id,revision) VALUES(1,0)"); err != nil {
 		return err
 	}
-	for _, table := range []string{"feeds", "articles", "collections", "collection_articles", "article_notes", "saved_views", "notification_rules", "automation_rules", "article_visibility", "reading_queue", "podcast_positions"} {
+	for _, table := range []string{"feeds", "articles", "collections", "collection_articles", "article_notes", "saved_views", "notification_rules", "automation_rules", "article_visibility", "reading_queue", "podcast_positions", "research_files", "research_links"} {
 		for _, op := range []string{"INSERT", "UPDATE", "DELETE"} {
 			if _, err := db.ExecContext(ctx, "CREATE TRIGGER IF NOT EXISTS sync_"+table+"_"+op+" AFTER "+op+" ON "+table+" BEGIN UPDATE sync_revision SET revision=revision+1 WHERE id=1; END"); err != nil {
 				return err
