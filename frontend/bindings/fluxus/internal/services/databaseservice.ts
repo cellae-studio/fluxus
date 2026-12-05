@@ -152,12 +152,20 @@ export function FetchArticlePage(id: number): $CancellablePromise<string> {
     return $Call.ByID(611089868, id);
 }
 
+export function FindAuthors(query: string): $CancellablePromise<$models.LibraryAuthor[] | null> {
+    return $Call.ByID(3119103158, query);
+}
+
 export function FlushNotifications(): $CancellablePromise<number> {
     return $Call.ByID(2127396459);
 }
 
 export function FlushReadingReminders(): $CancellablePromise<number> {
     return $Call.ByID(309202706);
+}
+
+export function FollowAuthor(name: string): $CancellablePromise<void> {
+    return $Call.ByID(936165775, name);
 }
 
 export function FollowTopic(name: string, keywords: string): $CancellablePromise<void> {
@@ -235,6 +243,10 @@ export function ListCollections(articleID: number): $CancellablePromise<$models.
 
 export function ListFeeds(): $CancellablePromise<$models.Feed[] | null> {
     return $Call.ByID(3872968786);
+}
+
+export function ListFollowedAuthors(): $CancellablePromise<$models.SavedView[] | null> {
+    return $Call.ByID(1022198699);
 }
 
 export function ListNotificationRules(): $CancellablePromise<$models.NotificationRule[] | null> {

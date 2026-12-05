@@ -132,7 +132,20 @@ func (s *DatabaseService) LibraryCollection(feedID int64, category *string, mode
 	if len(query) > 500 {
 		return nil, errors.New("search query must be 500 bytes or fewer")
 	}
-	if query != "" {
+	if strings.HasPrefix(query, "author:") {
+		values, err := s.authorValues(strings.TrimPrefix(query, "author:"))
+		if err != nil {
+			return nil, err
+		}
+		if len(values) == 0 {
+			sqlQuery += " AND 0"
+		} else {
+			sqlQuery += " AND a.author IN (" + strings.TrimSuffix(strings.Repeat("?,", len(values)), ",") + ")"
+			for _, value := range values {
+				args = append(args, value)
+			}
+		}
+	} else if query != "" {
 		terms, err := topicSearchTerms(query)
 		if err != nil {
 			return nil, err

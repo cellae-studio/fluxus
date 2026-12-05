@@ -20,6 +20,7 @@ export type {
     DiscoveredSource,
     Feed,
     FeedCount,
+    LibraryAuthor,
     NewsletterImport,
     NotificationRule,
     OPMLSource,

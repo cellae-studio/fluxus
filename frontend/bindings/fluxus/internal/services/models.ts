@@ -102,6 +102,11 @@ export interface FeedCount {
     "count": number;
 }
 
+export interface LibraryAuthor {
+    "name": string;
+    "entries": number;
+}
+
 export interface NewsletterImport {
     "imported": number;
     "skipped": number;
