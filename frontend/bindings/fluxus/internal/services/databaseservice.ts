@@ -45,6 +45,10 @@ export function Article(id: number): $CancellablePromise<$models.Article> {
     return $Call.ByID(2948197117, id);
 }
 
+export function ArticleTranscript(id: number): $CancellablePromise<$models.TranscriptCue[] | null> {
+    return $Call.ByID(2829163587, id);
+}
+
 export function ArticleVersions(id: number): $CancellablePromise<$models.ArticleVersion[] | null> {
     return $Call.ByID(2997353780, id);
 }
@@ -150,6 +154,10 @@ export function ExportOPMLFile(): $CancellablePromise<boolean> {
  */
 export function FetchArticlePage(id: number): $CancellablePromise<string> {
     return $Call.ByID(611089868, id);
+}
+
+export function FetchPublishedTranscript(id: number): $CancellablePromise<string> {
+    return $Call.ByID(2404622089, id);
 }
 
 export function FindAuthors(query: string): $CancellablePromise<$models.LibraryAuthor[] | null> {
@@ -398,6 +406,10 @@ export function SaveResearchOverview(collectionID: number, text: string): $Cance
 
 export function SaveSpeechState(id: number, hash: string, offset: number, rate: number): $CancellablePromise<void> {
     return $Call.ByID(682513671, id, hash, offset, rate);
+}
+
+export function SaveTranscript(id: number, raw: string): $CancellablePromise<$models.TranscriptCue[] | null> {
+    return $Call.ByID(1685917686, id, raw);
 }
 
 export function SaveView(view: $models.SavedView): $CancellablePromise<void> {

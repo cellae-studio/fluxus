@@ -59,6 +59,21 @@ func (s *DatabaseService) initSearch(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
+	var transcriptsExisting int
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name='transcripts_search'").Scan(&transcriptsExisting); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `CREATE VIRTUAL TABLE IF NOT EXISTS transcripts_search USING fts5(transcript,content='articles',content_rowid='id',tokenize='unicode61');
+ CREATE TRIGGER IF NOT EXISTS transcripts_search_insert AFTER INSERT ON articles BEGIN INSERT INTO transcripts_search(rowid,transcript) VALUES(new.id,new.transcript); END;
+ CREATE TRIGGER IF NOT EXISTS transcripts_search_delete AFTER DELETE ON articles BEGIN INSERT INTO transcripts_search(transcripts_search,rowid,transcript) VALUES('delete',old.id,old.transcript); END;
+ CREATE TRIGGER IF NOT EXISTS transcripts_search_update AFTER UPDATE OF transcript ON articles BEGIN INSERT INTO transcripts_search(transcripts_search,rowid,transcript) VALUES('delete',old.id,old.transcript); INSERT INTO transcripts_search(rowid,transcript) VALUES(new.id,new.transcript); END;`); err != nil {
+		return err
+	}
+	if transcriptsExisting == 0 {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO transcripts_search(transcripts_search) VALUES('rebuild')"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 func searchTerms(query string) string {

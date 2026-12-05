@@ -38,5 +38,6 @@ export type {
     SpeechState,
     SyncOptions,
     SyncResult,
-    TimelineDay
+    TimelineDay,
+    TranscriptCue
 } from "./models.js";

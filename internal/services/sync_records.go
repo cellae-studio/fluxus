@@ -93,7 +93,7 @@ func portableBackup(b readerBackup) syncDocument {
 		stateKey := syncKey("state", logical)
 		logicalArticles[a.ID] = logical
 		logicalKeys[canonical] = logical
-		state := recordOf(map[string]any{"isRead": a.IsRead, "saved": a.Saved, "progress": a.Progress, "lastOpened": a.LastOpened, "contentText": a.ContentText, "contentMarkup": a.ContentMarkup})
+		state := recordOf(map[string]any{"isRead": a.IsRead, "saved": a.Saved, "progress": a.Progress, "lastOpened": a.LastOpened, "contentText": a.ContentText, "contentMarkup": a.ContentMarkup, "transcript": a.Transcript})
 		if previous := doc.Records[stateKey]; previous != nil {
 			var old Article
 			_ = decodeRecord(previous, &old)
@@ -104,6 +104,9 @@ func portableBackup(b readerBackup) syncDocument {
 			}
 			if old.LastOpened > a.LastOpened {
 				putField(state, "lastOpened", old.LastOpened)
+			}
+			if old.Transcript != "" && a.Transcript == "" {
+				putField(state, "transcript", old.Transcript)
 			}
 			if len(old.ContentText) > len(a.ContentText) {
 				putField(state, "contentText", old.ContentText)
@@ -123,7 +126,7 @@ func portableBackup(b readerBackup) syncDocument {
 		delete(r, "id")
 		delete(r, "feedId")
 		delete(r, "canonicalKey")
-		for _, field := range []string{"isRead", "saved", "progress", "lastOpened", "contentText", "contentMarkup"} {
+		for _, field := range []string{"isRead", "saved", "progress", "lastOpened", "contentText", "contentMarkup", "transcript"} {
 			delete(r, field)
 		}
 		putField(r, "_state", stateKey)
@@ -715,7 +718,7 @@ func mergeSync(base, local, remote syncDocument) (syncDocument, int) {
 							if textField(r, field) > textField(l, field) {
 								merged[field] = rv
 							}
-						case "contentText", "contentMarkup":
+						case "contentText", "contentMarkup", "transcript":
 							if textField(l, field) == "" {
 								merged[field] = rv
 							}

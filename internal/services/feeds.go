@@ -28,6 +28,8 @@ type Feed struct {
 	Title          string `json:"title"`
 }
 type Article struct {
+	Transcript    string  `json:"transcript"`
+	TranscriptURL string  `json:"transcriptUrl"`
 	ContentMarkup string  `json:"contentMarkup"`
 	Author        string  `json:"author"`
 	ImageURL      string  `json:"imageUrl"`
@@ -63,6 +65,10 @@ type feedDocument struct {
 	Entries []feedItem `xml:"entry"`
 }
 type feedItem struct {
+	Transcripts []struct {
+		URL  string `xml:"url,attr"`
+		Type string `xml:"type,attr"`
+	} `xml:"https://podcastindex.org/namespace/1.0 transcript"`
 	Author        feedAuthor      `xml:"author"`
 	Creator       string          `xml:"creator"`
 	MediaContents []mediaResource `xml:"http://search.yahoo.com/mrss/ content"`
@@ -297,6 +303,18 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 		if err != nil {
 			return Feed{}, err
 		}
+		transcriptURL := ""
+		for _, transcript := range item.Transcripts {
+			if transcript.Type == "text/vtt" || transcript.Type == "application/x-subrip" || transcript.Type == "text/plain" {
+				transcriptURL = mediaURL(response.Request.URL, transcript.URL)
+				if transcriptURL != "" {
+					break
+				}
+			}
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE articles SET transcript_url=? WHERE feed_id=? AND identity=?", transcriptURL, f.ID, identity); err != nil {
+			return Feed{}, err
+		}
 		if previousKey.Valid {
 			if err = reconcileReminderKey(ctx, tx, previousKey.String, key); err != nil {
 				return Feed{}, err
@@ -315,8 +333,8 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 				return Feed{}, err
 			}
 			// A newly discovered copy belongs to the existing logical article.
-			if _, err = tx.ExecContext(ctx, `UPDATE articles SET (is_read,saved,progress,content_text,content_markup,last_opened)=(
- SELECT is_read,saved,progress,content_text,content_markup,last_opened FROM articles source
+			if _, err = tx.ExecContext(ctx, `UPDATE articles SET (is_read,saved,progress,content_text,content_markup,last_opened,transcript)=(
+ SELECT is_read,saved,progress,content_text,content_markup,last_opened,transcript FROM articles source
  WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id
  ORDER BY source.last_opened DESC,source.id DESC LIMIT 1)
  WHERE id=? AND canonical_key!='' AND EXISTS(SELECT 1 FROM articles source WHERE source.canonical_key=articles.canonical_key AND source.id!=articles.id)`, articleID); err != nil {

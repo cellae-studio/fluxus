@@ -87,7 +87,7 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 	}
 	for rows.Next() {
 		var a backupArticle
-		if err = rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Author, &a.ImageURL, &a.MediaURL, &a.MediaType, &a.Duration, &a.ContentMarkup, &a.Identity); err != nil {
+		if err = rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &a.Summary, &a.Published, &a.IsRead, &a.Saved, &a.ContentText, &a.CanonicalKey, &a.LastOpened, &a.Progress, &a.Author, &a.ImageURL, &a.MediaURL, &a.MediaType, &a.Duration, &a.ContentMarkup, &a.Transcript, &a.TranscriptURL, &a.Identity); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -280,10 +280,10 @@ func parseBackup(content string) (readerBackup, error) {
 				return backup, errors.New("backup contains an invalid article URL")
 			}
 		}
-		if len(a.ContentMarkup) > 2<<20 || len(a.ContentText) > 1<<20 {
+		if len(a.ContentMarkup) > 2<<20 || len(a.ContentText) > 1<<20 || len(a.Transcript) > maxTranscriptBytes {
 			return backup, errors.New("backup article content exceeds the size limit")
 		}
-		for _, address := range []string{a.ImageURL, a.MediaURL} {
+		for _, address := range []string{a.ImageURL, a.MediaURL, a.TranscriptURL} {
 			if address != "" && mediaURL(&url.URL{}, address) == "" {
 				return backup, errors.New("backup contains an invalid media URL")
 			}
@@ -484,7 +484,7 @@ func restoreBackupRecords(tx interface {
 		}
 	}
 	for _, a := range b.Articles {
-		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,author,image_url,media_url,media_type,duration,content_markup,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Author, a.ImageURL, a.MediaURL, first(a.MediaType, "article"), a.Duration, a.ContentMarkup, a.Identity)
+		_, err = tx.Exec("INSERT INTO articles(id,feed_id,title,url,summary,published,is_read,saved,content_text,canonical_key,last_opened,progress,author,image_url,media_url,media_type,duration,content_markup,transcript,transcript_url,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a.ID, a.FeedID, a.Title, a.URL, a.Summary, a.Published, a.IsRead, a.Saved, a.ContentText, canonicalArticleKey(a.URL, a.FeedID, a.Identity), a.LastOpened, a.Progress, a.Author, a.ImageURL, a.MediaURL, first(a.MediaType, "article"), a.Duration, a.ContentMarkup, a.Transcript, a.TranscriptURL, a.Identity)
 		if err != nil {
 			return err
 		}

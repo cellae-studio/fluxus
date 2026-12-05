@@ -19,14 +19,14 @@
   lastSaveAt=now;lastSaved=seconds;const id=current.id,rate=speed,session=readerSession.capture(),ticket=sequence;
   try{await savePosition(session,()=>DatabaseService.SavePodcastPosition(id,total>0?Math.min(seconds,total):seconds,total,rate));}catch(cause){if(alive&&ticket===sequence&&current?.id===id&&readerSession.current(session))error=String(cause);}
  }
- async function play(id:number,shouldPlay=true){
+ async function play(id:number,shouldPlay=true,seekSeconds?:number){
   if(!alive||locked)return;const ticket=++sequence,session=readerSession.capture();if(!readerSession.current(session))return;await persist(true);if(!alive||ticket!==sequence||!readerSession.current(session))return;
   audio?.pause();loading=true;error='';
   try{
    const [article,state]=await Promise.all([DatabaseService.Article(id),DatabaseService.PodcastPosition(id)]);
    if(!alive||ticket!==sequence||!readerSession.current(session))return;if(article.mediaType!=='audio'||!article.mediaUrl)throw new Error('This article has no audio enclosure.');
    const address=await localAssetURL(article.mediaUrl);if(!alive||ticket!==sequence||!readerSession.current(session))return;
-   window.dispatchEvent(new Event('fluxus:tts-stop'));resumeAt=resumePodcast(state.position,state.duration);speed=state.speed;autoplay=shouldPlay;current=article;position=resumeAt;duration=state.duration;lastSaved=-1;source=address;
+   window.dispatchEvent(new Event('fluxus:tts-stop'));resumeAt=seekSeconds??resumePodcast(state.position,state.duration);speed=state.speed;autoplay=shouldPlay;current=article;position=resumeAt;duration=state.duration;lastSaved=-1;source=address;
    if(audio){audio.src=address;audio.load();}void reloadQueue();
   }catch(cause){if(alive&&ticket===sequence&&readerSession.current(session)){error=String(cause);loading=false;}}
  }
@@ -36,7 +36,7 @@
  async function next(){if(!alive||locked||!current)return;const ticket=sequence,session=readerSession.capture(),origin=current.canonicalKey;const valid=()=>alive&&ticket===sequence&&readerSession.current(session)&&current?.canonicalKey===origin;if(!valid())return;await persist(true);if(!valid())return;const refreshed=await reloadQueue();if(!refreshed||!valid())return;const at=nextEpisodeIndex(queue,origin);if(at>=0)await play(queue[at].id);}
  function seek(value:number){if(audio&&!loading){audio.currentTime=value;position=value;}}
  function rate(value:number){speed=value;if(audio)audio.playbackRate=value;void persist(true);}
- onMount(()=>{alive=true;const start=(event:Event)=>{const id=(event as CustomEvent<number>).detail;if(Number.isSafeInteger(id)&&id>0)void play(id);};const reset=()=>{stop();queue=[];showQueue=false;};window.addEventListener('fluxus:podcast-play',start);window.addEventListener('fluxus:library-reset',reset);window.addEventListener('fluxus:podcast-stop',stop);return()=>{void persist(true);alive=false;++sequence;audio?.pause();window.removeEventListener('fluxus:podcast-play',start);window.removeEventListener('fluxus:library-reset',reset);window.removeEventListener('fluxus:podcast-stop',stop);};});
+ onMount(()=>{alive=true;const start=(event:Event)=>{const id=(event as CustomEvent<number>).detail;if(Number.isSafeInteger(id)&&id>0)void play(id);};const jump=(event:Event)=>{const value=(event as CustomEvent<{articleId:number;time:number}>).detail;if(value&&Number.isSafeInteger(value.articleId)&&value.articleId>0&&Number.isFinite(value.time)&&value.time>=0&&value.time<=31536000)void play(value.articleId,true,value.time);};window.addEventListener('fluxus:podcast-seek',jump);const reset=()=>{stop();queue=[];showQueue=false;};window.addEventListener('fluxus:podcast-play',start);window.addEventListener('fluxus:library-reset',reset);window.addEventListener('fluxus:podcast-stop',stop);return()=>{void persist(true);alive=false;++sequence;audio?.pause();window.removeEventListener('fluxus:podcast-seek',jump);window.removeEventListener('fluxus:podcast-play',start);window.removeEventListener('fluxus:library-reset',reset);window.removeEventListener('fluxus:podcast-stop',stop);};});
  let cacheVersion=-1;
  $effect(()=>{const revision=$assetCacheRevision;if(cacheVersion<0){cacheVersion=revision;return;}if(cacheVersion===revision)return;cacheVersion=revision;const article=current;if(!article||!audio)return;const ticket=sequence;void localAssetURL(article.mediaUrl).then(address=>{if(alive&&ticket===sequence&&current?.id===article.id&&address!==source&&audio){resumeAt=audio.currentTime;autoplay=!audio.paused;loading=true;source=address;audio.src=address;audio.load();}});});
 </script>
