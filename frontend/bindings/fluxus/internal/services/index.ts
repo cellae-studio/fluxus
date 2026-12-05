@@ -26,6 +26,7 @@ export type {
     OPMLSource,
     OfflineResult,
     OfflineStatus,
+    PDFDocument,
     PodcastPosition,
     ReaderStats,
     ReminderItem,

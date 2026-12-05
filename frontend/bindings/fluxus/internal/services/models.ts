@@ -141,6 +141,13 @@ export interface OfflineStatus {
     "files": number;
 }
 
+export interface PDFDocument {
+    "articleId": number;
+    "key": string;
+    "title": string;
+    "available": boolean;
+}
+
 export interface PodcastPosition {
     "canonicalKey": string;
     "position": number;

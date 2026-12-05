@@ -192,6 +192,10 @@ export function ImportNewsletterMailbox(server: string, username: string, passwo
     return $Call.ByID(742733013, server, username, password, folder);
 }
 
+export function ImportPDF(title: string, encoded: string, text: string): $CancellablePromise<$models.PDFDocument> {
+    return $Call.ByID(3049623934, title, encoded, text);
+}
+
 /**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
@@ -261,6 +265,10 @@ export function ListNotificationRules(): $CancellablePromise<$models.Notificatio
     return $Call.ByID(1838997209);
 }
 
+export function ListPDFDocuments(): $CancellablePromise<$models.PDFDocument[] | null> {
+    return $Call.ByID(829747333);
+}
+
 export function ListReadingQueue(): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(291583098);
 }
@@ -328,6 +336,10 @@ export function PreviewSource(address: string): $CancellablePromise<$models.Sour
  */
 export function RSSHubURL(instance: string, route: string): $CancellablePromise<string> {
     return $Call.ByID(549776759, instance, route);
+}
+
+export function ReadPDF(key: string): $CancellablePromise<string> {
+    return $Call.ByID(24712721, key);
 }
 
 export function RelatedArticles(id: number): $CancellablePromise<$models.Article[] | null> {

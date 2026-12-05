@@ -1,0 +1,11 @@
+export interface PDFText {items:{str?:string;hasEOL?:boolean}[]}
+export interface PDFPage { getViewport(options:{scale:number}):{width:number;height:number;scale:number};getTextContent():Promise<PDFText>;render(options:Record<string,unknown>):{promise:Promise<void>;cancel():void};cleanup():void }
+export interface PDFFile {numPages:number;getPage(page:number):Promise<PDFPage>;destroy():Promise<void>}
+export interface PDFTask {promise:Promise<PDFFile>;destroy():Promise<void>}
+export interface PDFLibrary {GlobalWorkerOptions:{workerSrc:string;rendererSrc:string};getDocument(options:Record<string,unknown>):PDFTask;TextLayer:new(options:Record<string,unknown>)=>{render():Promise<void>;cancel():void}}
+let library:Promise<PDFLibrary>|undefined;
+export function pdfLibrary(){const address='/pdfjs/pdf.mjs';return library??=import(/* @vite-ignore */ address).then(value=>{const pdf=value as PDFLibrary;pdf.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.mjs';pdf.GlobalWorkerOptions.rendererSrc='/pdfjs/pdf.renderer.mjs';return pdf;}).catch(cause=>{library=undefined;throw cause;});}
+export async function openPDF(data:Uint8Array){const pdf=await pdfLibrary();return pdf.getDocument({data,isEvalSupported:false,enableXfa:false,cMapUrl:new URL('/pdfjs/cmaps/',location.href).href,cMapPacked:true,standardFontDataUrl:new URL('/pdfjs/standard_fonts/',location.href).href,wasmUrl:new URL('/pdfjs/wasm/',location.href).href});}
+export function encodePDF(bytes:Uint8Array){let value='';for(let i=0;i<bytes.length;i+=16384)value+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(value);}
+export function decodePDF(encoded:string){return Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));}
+export async function extractPDF(document:PDFFile){if(document.numPages>500)throw new Error('Choose a PDF with at most 500 pages.');const pages:string[]=[];let bytes=0;for(let i=1;i<=document.numPages;i++){const page=await document.getPage(i),content=await page.getTextContent();const text=content.items.map(item=>(item.str??'')+(item.hasEOL?'\n':' ')).join('');bytes+=new TextEncoder().encode(text).length;if(bytes>1024*1024)throw new Error('Extracted PDF text exceeds 1 MB.');pages.push(text);page.cleanup();}return pages;}
