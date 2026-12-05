@@ -128,6 +128,10 @@ export function FlushNotifications(): $CancellablePromise<number> {
     return $Call.ByID(2127396459);
 }
 
+export function FollowTopic(name: string, keywords: string): $CancellablePromise<void> {
+    return $Call.ByID(2182986747, name, keywords);
+}
+
 export function HiddenArticles(): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(2381843686);
 }
@@ -197,6 +201,10 @@ export function ListSavedViews(): $CancellablePromise<$models.SavedView[] | null
     return $Call.ByID(872309018);
 }
 
+export function ListTopics(): $CancellablePromise<$models.SavedView[] | null> {
+    return $Call.ByID(2333886501);
+}
+
 export function MarkCollectionRead(id: number): $CancellablePromise<void> {
     return $Call.ByID(1890313940, id);
 }
@@ -252,6 +260,10 @@ export function PreviewSource(address: string): $CancellablePromise<$models.Sour
  */
 export function RSSHubURL(instance: string, route: string): $CancellablePromise<string> {
     return $Call.ByID(549776759, instance, route);
+}
+
+export function RelatedArticles(id: number): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(1388939375, id);
 }
 
 export function RemoveQueuedArticle(key: string): $CancellablePromise<void> {
