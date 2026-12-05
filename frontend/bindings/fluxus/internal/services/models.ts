@@ -102,6 +102,12 @@ export interface FeedCount {
     "count": number;
 }
 
+export interface NewsletterImport {
+    "imported": number;
+    "skipped": number;
+    "warnings": string[] | null;
+}
+
 export interface NotificationRule {
     "id": number;
     "name": string;
@@ -158,6 +164,12 @@ export interface SourcePreview {
     "title": string;
     "iconUrl": string;
     "articles": Article[] | null;
+}
+
+export interface SpeechState {
+    "hash": string;
+    "offset": number;
+    "rate": number;
 }
 
 export interface SyncOptions {

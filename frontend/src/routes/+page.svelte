@@ -1,4 +1,5 @@
 <script lang="ts">
+ import ReadAloud from '#lib/components/ReadAloud.svelte';
  import TopicTimeline from '#lib/components/TopicTimeline.svelte';
  import DailyBrief from '#lib/components/DailyBrief.svelte';
  import RevisionTools from '#lib/components/RevisionTools.svelte';
@@ -231,6 +232,7 @@
  async function focusSearch(){view='reader';error='';try {await load();await tick();document.getElementById('library-search')?.focus();} catch(e){error=String(e);}}
  async function openMode(mode:string){mobileNavOpen=false;libraryMode=mode;selected=0;categoryFilter=null;collectionId=0;searchQuery='';contentKind='all';await changeLibrary();}
  const secondaryTools=$derived([
+  {id:'read-aloud-trigger',label:'Listen to article',icon:'volume',disabled:busy||!active},
   {id:'topic-timeline-trigger',label:'Topic timeline',icon:'clock',disabled:busy},
   {id:'topic-tools-trigger',label:'Follow topics',icon:'compass',disabled:busy},
   {id:'translation-tools-trigger',label:'Translate article',icon:'article',disabled:busy||!active},
@@ -244,6 +246,7 @@
  ]);
  const commands=$derived.by(()=>[
   {id:'queue',label:'Open reading queue',run:openReadingQueue},
+  {id:'speak',label:'Listen to current article',disabled:busy||!active,run:()=>openSecondaryTool('read-aloud-trigger')},
   {id:'timeline',label:'Open topic timeline',disabled:busy,run:()=>openSecondaryTool('topic-timeline-trigger')},
   {id:'daily',label:'Open daily selection',disabled:busy,run:()=>document.getElementById('daily-brief-trigger')?.click()},
   {id:'topics',label:'Follow topics across sources',disabled:busy,run:()=>document.getElementById('topic-tools-trigger')?.click()},
@@ -434,6 +437,7 @@
     </aside>{/if}
    </div>{/if}</div>{/key}
   </section>
+  <div class="speech-staging"><ReadAloud {active} locked={busy}/></div>
   <PodcastPlayer locked={busy}/>
  </div>
 </main>
@@ -499,5 +503,5 @@
  @media(prefers-reduced-motion:reduce){.spinning{animation:none;}}
 
 @media(max-width:1100px){.topbar{height:auto;min-height:75px;flex-wrap:wrap;gap:10px;padding:20px 14px 12px;}.topbar-actions{flex-wrap:wrap;max-width:100%;min-width:0;}.breadcrumbs{min-width:0;}}
- .tool-staging{display:contents;}.tool-staging > :global(button){display:none;}.tools-menu{position:relative;}.tools-menu>summary{list-style:none;cursor:pointer;}.tools-menu>summary::-webkit-details-marker{display:none;}.tools-menu-content{position:absolute;top:calc(100% + 8px);right:0;z-index:40;width:235px;max-height:65vh;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 40px #0003;}.tools-menu-content button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;text-align:left;border-radius:6px;font-size:11px;color:var(--ink);}.tools-menu-content button:hover{background:var(--selected);}.tools-menu-content button:disabled{opacity:.4;}
+ .speech-staging{display:contents;}.speech-staging > :global(button){display:none;}.tool-staging{display:contents;}.tool-staging > :global(button){display:none;}.tools-menu{position:relative;}.tools-menu>summary{list-style:none;cursor:pointer;}.tools-menu>summary::-webkit-details-marker{display:none;}.tools-menu-content{position:absolute;top:calc(100% + 8px);right:0;z-index:40;width:235px;max-height:65vh;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 40px #0003;}.tools-menu-content button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;text-align:left;border-radius:6px;font-size:11px;color:var(--ink);}.tools-menu-content button:hover{background:var(--selected);}.tools-menu-content button:disabled{opacity:.4;}
 </style>

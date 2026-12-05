@@ -156,6 +156,14 @@ export function HiddenArticles(): $CancellablePromise<$models.Article[] | null> 
     return $Call.ByID(2381843686);
 }
 
+export function ImportNewsletterEML(encoded: string, label: string): $CancellablePromise<$models.NewsletterImport> {
+    return $Call.ByID(4140630307, encoded, label);
+}
+
+export function ImportNewsletterMailbox(server: string, username: string, password: string, folder: string): $CancellablePromise<$models.NewsletterImport> {
+    return $Call.ByID(742733013, server, username, password, folder);
+}
+
 /**
  * Info confirms that SQLite is connected and reports its version and file path.
  */
@@ -348,6 +356,10 @@ export function SaveReadingPosition(id: number, progress: number): $CancellableP
     return $Call.ByID(2791157995, id, progress);
 }
 
+export function SaveSpeechState(id: number, hash: string, offset: number, rate: number): $CancellablePromise<void> {
+    return $Call.ByID(682513671, id, hash, offset, rate);
+}
+
 export function SaveView(view: $models.SavedView): $CancellablePromise<void> {
     return $Call.ByID(2336943621, view);
 }
@@ -374,6 +386,10 @@ export function SetFeedPaused(id: number, paused: boolean): $CancellablePromise<
 
 export function SetOfflineLimit(megabytes: number): $CancellablePromise<void> {
     return $Call.ByID(1007426909, megabytes);
+}
+
+export function SpeechState(id: number, text: string): $CancellablePromise<$models.SpeechState> {
+    return $Call.ByID(1884748588, id, text);
 }
 
 /**

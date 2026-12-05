@@ -20,6 +20,7 @@ export type {
     DiscoveredSource,
     Feed,
     FeedCount,
+    NewsletterImport,
     NotificationRule,
     OPMLSource,
     OfflineResult,
@@ -28,6 +29,7 @@ export type {
     ReaderStats,
     SavedView,
     SourcePreview,
+    SpeechState,
     SyncOptions,
     SyncResult,
     TimelineDay
