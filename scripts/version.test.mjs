@@ -8,6 +8,7 @@ import { checkVersion, readVersion, root, setVersion } from './version.mjs';
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'fluxus-version-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(root, 'internal/buildinfo'), join(dir, 'internal/buildinfo'), { recursive: true });
   cpSync(join(root, 'build'), join(dir, 'build'), { recursive: true });
   cpSync(join(root, 'frontend/package.json'), join(dir, 'frontend/package.json'), { recursive: true });
   cpSync(join(root, 'frontend/package-lock.json'), join(dir, 'frontend/package-lock.json'));
@@ -22,6 +23,7 @@ test('version bump updates package, lockfile and platform metadata together', t 
   const dir = fixture(t);
   assert.equal(setVersion('12.34.56', dir), '12.34.56');
   assert.equal(checkVersion(dir, 'v12.34.56'), '12.34.56');
+  assert.match(readFileSync(join(dir,'internal/buildinfo/version.go'),'utf8'), /const Version = "12\.34\.56"/);
   assert.match(readFileSync(join(dir, 'build/windows/msix/template.xml'), 'utf8'), /Version="12\.34\.56\.0"/);
 });
 

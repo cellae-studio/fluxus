@@ -29,6 +29,7 @@ jobs:
         with:
           node-version: '26'
       - run: node --test scripts/version.test.mjs
+      - run: python3 -m unittest discover -s scripts -p 'test_update_archive.py'
       - id: version
         name: Check metadata and release tag
         env:
@@ -118,7 +119,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           wails3 task darwin:create:app:bundle
-          ditto -c -k --sequesterRsrc --keepParent bin/fluxus.app "release-assets/fluxus-v${APP_VERSION}-${APP_PLATFORM}-${APP_ARCH}.zip"
+          COPYFILE_DISABLE=1 ditto --norsrc --noextattr --noqtn --noacl -c -k --keepParent bin/fluxus.app "release-assets/fluxus-v${APP_VERSION}-${APP_PLATFORM}-${APP_ARCH}.zip"
+          python3 scripts/check_update_archive.py darwin "release-assets/fluxus-v${APP_VERSION}-${APP_PLATFORM}-${APP_ARCH}.zip"
       - name: Package Windows executable
         if: runner.os == 'Windows'
         shell: pwsh
@@ -146,6 +148,9 @@ jobs:
       RELEASE_TAG: ${{ github.ref_name }}
       APP_VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: fluxus-*
@@ -157,6 +162,7 @@ jobs:
         run: |
           for target in darwin-arm64.zip darwin-amd64.zip windows-amd64.zip linux-amd64.tar.gz; do
             test -s "fluxus-v${APP_VERSION}-${target}"
+            python3 ../scripts/check_update_archive.py "${target%%-*}" "fluxus-v${APP_VERSION}-${target}"
           done
           sha256sum ./*.zip ./*.tar.gz > SHA256SUMS
       - name: Publish complete release

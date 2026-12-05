@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const root = fileURLToPath(new URL('../', import.meta.url));
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const metadata = [
+  'internal/buildinfo/version.go',
   'build/darwin/Info.plist', 'build/darwin/Info.dev.plist',
   'build/ios/Info.plist', 'build/ios/Info.dev.plist',
   'build/windows/info.json', 'build/windows/wails.exe.manifest',
@@ -31,6 +32,7 @@ export function checkVersion(base = root, tag = '') {
     // All generated platform metadata must contain the configured release version.
     if (!read(base, path).includes(version)) throw new Error(`Version mismatch in ${path}`);
   }
+  if(read(base,'internal/buildinfo/version.go').match(/^const Version = "([^"]+)"/m)?.[1]!==version) throw new Error('Embedded updater version mismatch');
   const win = JSON.parse(read(base, 'build/windows/info.json'));
   if (win.fixed.file_version !== version || win.info['0409'].ProductVersion !== version) {
     throw new Error('Windows executable version mismatch');

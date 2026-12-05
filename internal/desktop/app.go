@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"fluxus/internal/services"
+	"fluxus/internal/updates"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
@@ -33,6 +34,11 @@ func Run(assets fs.FS) error {
 		},
 	})
 
+	updateService, err := updates.New(app.Updater)
+	if err != nil {
+		return err
+	}
+	app.RegisterService(application.NewService(updateService))
 	registerContextMenus(app)
 	registerApplicationMenu(app)
 

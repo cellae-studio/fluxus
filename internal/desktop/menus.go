@@ -69,6 +69,7 @@ func registerApplicationMenu(app *application.App) {
 	view.AddRole(application.ResetZoom)
 	menu.AddRole(application.WindowMenu)
 	help := menu.AddSubmenu("Help")
+	help.Add("Check for updates…").OnClick(emit("check-updates"))
 	help.Add("About Fluxus").OnClick(func(_ *application.Context) { app.Menu.ShowAbout() })
 	app.Menu.Set(menu)
 }
