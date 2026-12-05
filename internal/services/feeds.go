@@ -167,7 +167,7 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	if s.db == nil {
 		return Feed{}, errors.New("database is not initialized")
 	}
-	if address == savedPagesURL {
+	if address == savedPagesURL || strings.HasPrefix(address, newsletterSourcePrefix) {
 		feeds, err := s.ListFeeds()
 		if err != nil {
 			return Feed{}, err

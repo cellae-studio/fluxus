@@ -147,6 +147,27 @@ export interface ReaderStats {
     "feedCounts": FeedCount[] | null;
 }
 
+export interface ResearchFile {
+    "name": string;
+    "overview": string;
+    "notes": ResearchQuote[] | null;
+    "links": ResearchLink[] | null;
+}
+
+export interface ResearchLink {
+    "from": string;
+    "to": string;
+    "label": string;
+}
+
+export interface ResearchQuote {
+    "uid": string;
+    "articleId": number;
+    "title": string;
+    "quote": string;
+    "text": string;
+}
+
 export interface SavedView {
     "collectionId": number;
     "kind": string;

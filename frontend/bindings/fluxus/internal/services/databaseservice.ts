@@ -97,6 +97,10 @@ export function DeleteNotificationRule(id: number): $CancellablePromise<void> {
     return $Call.ByID(3193194963, id);
 }
 
+export function DeleteResearchLink($from: string, to: string): $CancellablePromise<void> {
+    return $Call.ByID(2375934431, $from, to);
+}
+
 export function DeleteSavedView(id: number): $CancellablePromise<void> {
     return $Call.ByID(2380463616, id);
 }
@@ -188,6 +192,10 @@ export function LibraryMedia(feedID: number, category: string | null, mode: stri
 
 export function LibraryView(feedID: number, category: string | null, mode: string, query: string, offset: number, deduplicate: boolean): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(3349358637, feedID, category, mode, query, offset, deduplicate);
+}
+
+export function LinkResearchNotes(collectionID: number, $from: string, to: string, label: string): $CancellablePromise<void> {
+    return $Call.ByID(707690633, collectionID, $from, to, label);
 }
 
 export function ListArticleNotes(articleID: number): $CancellablePromise<$models.ArticleNote[] | null> {
@@ -310,6 +318,10 @@ export function RequestNotificationPermission(): $CancellablePromise<boolean> {
     return $Call.ByID(2728151170);
 }
 
+export function ResearchFile(collectionID: number): $CancellablePromise<$models.ResearchFile> {
+    return $Call.ByID(1026804934, collectionID);
+}
+
 export function RestoreBackup(content: string, confirmed: boolean): $CancellablePromise<void> {
     return $Call.ByID(1087566055, content, confirmed);
 }
@@ -354,6 +366,10 @@ export function SaveReadingLink(address: string, title: string): $CancellablePro
 
 export function SaveReadingPosition(id: number, progress: number): $CancellablePromise<void> {
     return $Call.ByID(2791157995, id, progress);
+}
+
+export function SaveResearchOverview(collectionID: number, text: string): $CancellablePromise<void> {
+    return $Call.ByID(358136406, collectionID, text);
 }
 
 export function SaveSpeechState(id: number, hash: string, offset: number, rate: number): $CancellablePromise<void> {
