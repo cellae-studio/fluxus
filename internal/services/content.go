@@ -70,6 +70,21 @@ func (s *DatabaseService) SaveArticleRichContent(id int64, text, markup string) 
 	if text == "" || len(text) > 1<<20 || len(markup) > 2<<20 {
 		return errors.New("article content is empty or too long")
 	}
-	result, err := s.db.Exec("UPDATE articles SET content_text=?,content_markup=? WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))", text, markup, id, id)
-	return changed(result, err)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var title, oldText, address, identity, feedURL string
+	if err = tx.QueryRow("SELECT a.title,a.content_text,a.url,a.identity,f.url FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE a.id=?", id).Scan(&title, &oldText, &address, &identity, &feedURL); err != nil {
+		return err
+	}
+	if err = recordArticleVersions(tx, revisionKey(address, feedURL, identity), title, oldText, text); err != nil {
+		return err
+	}
+	result, err := tx.Exec("UPDATE articles SET content_text=?,content_markup=? WHERE id=? OR (canonical_key!='' AND canonical_key=(SELECT canonical_key FROM articles WHERE id=?))", text, markup, id, id)
+	if err = changed(result, err); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

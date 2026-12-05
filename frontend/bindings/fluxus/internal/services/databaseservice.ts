@@ -45,6 +45,10 @@ export function Article(id: number): $CancellablePromise<$models.Article> {
     return $Call.ByID(2948197117, id);
 }
 
+export function ArticleVersions(id: number): $CancellablePromise<$models.ArticleVersion[] | null> {
+    return $Call.ByID(2997353780, id);
+}
+
 export function BrowserConnection(): $CancellablePromise<$models.BrowserConnection> {
     return $Call.ByID(943822611);
 }
@@ -71,6 +75,10 @@ export function ClearOfflineDownloads(): $CancellablePromise<void> {
 
 export function CreateCollection(name: string): $CancellablePromise<void> {
     return $Call.ByID(3872511309, name);
+}
+
+export function DailyBrief(topicIDs: number[] | null, limit: number, regenerate: boolean): $CancellablePromise<$models.Article[] | null> {
+    return $Call.ByID(1958239538, topicIDs, limit, regenerate);
 }
 
 export function DeleteArticleNote(id: number): $CancellablePromise<void> {

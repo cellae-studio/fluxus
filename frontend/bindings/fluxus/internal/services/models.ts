@@ -31,6 +31,13 @@ export interface ArticleNote {
     "createdAt": string;
 }
 
+export interface ArticleVersion {
+    "hash": string;
+    "title": string;
+    "text": string;
+    "capturedAt": string;
+}
+
 export interface AutomationRule {
     "id": number;
     "name": string;
