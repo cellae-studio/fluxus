@@ -175,7 +175,11 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fluxus $RELEASE_TAG" --generate-notes
+            if test -f "../docs/releases/${RELEASE_TAG}.md"; then
+              gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fluxus $RELEASE_TAG" --notes-file "../docs/releases/${RELEASE_TAG}.md"
+            else
+              gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fluxus $RELEASE_TAG" --generate-notes
+            fi
           fi
           gh release upload "$RELEASE_TAG" ./*.zip ./*.tar.gz SHA256SUMS --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest
