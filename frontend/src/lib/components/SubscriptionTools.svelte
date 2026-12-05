@@ -49,7 +49,7 @@
  }
 </script>
 
-<button  class="du-btn du-btn-ghost du-btn-sm" aria-label="Manage sources" title="Manage sources" disabled={locked} onclick={open}><Icon name="rss" size={15}/>{#if !compact}<span>Manage sources</span>{/if}</button>
+<button id="subscription-tools-trigger" class="du-btn du-btn-ghost du-btn-sm" aria-label="Manage sources" title="Manage sources" disabled={locked} onclick={open}><Icon name="rss" size={15}/>{#if !compact}<span>Manage sources</span>{/if}</button>
 <dialog bind:this={dialog} oncancel={(event)=>{if(busy){event.preventDefault();stopped=true;}}}>
  <header><h2>Manage feeds</h2><button disabled={busy} aria-label="Close dialog" onclick={()=>dialog?.close()}>×</button></header>
  <section class="transfer"><h3>Transfer subscriptions</h3><p>OPML files contain feed URLs and categories, not articles.</p><div class="transfer-actions"><label class="file-label" class:disabled={busy}>Import OPML<input type="file" accept=".opml,.xml,text/xml,application/xml" onchange={importFile} disabled={busy}/></label><button disabled={busy} onclick={exportFile}>Export OPML</button></div></section>

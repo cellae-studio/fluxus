@@ -340,3 +340,27 @@ Changes since each device’s last successful sync are merged, including deletio
 Use **Play episode** in the Podcasts view or **Play in podcast player** in an article. The bottom player continues across page changes and remembers elapsed seconds and playback speed (0.5–3×). Completed episodes restart from the beginning when reopened. The player does not start automatically when the app opens.
 
 Add audio episodes to the **Reading queue** to build the playlist; reorder them there. The player advances to the next queued audio episode. Playback uses downloaded enclosures when available, and its progress is included in JSON backups and WebDAV synchronization. Audio codecs depend on the operating system’s WebView.
+
+### Search, coverage, and followed topics
+
+Library search uses FTS5 for titles, summaries, cached full text, saved quotes, and personal notes; note edits/deletions update the index. Canonical copies share note matches. Search applies before pagination and deduplication.
+
+**Compare coverage** in an article compares titles and publication times across different sources, then shows the original summaries side by side. This is a title-similarity heuristic, not a verified account of the same event. It searches the latest 3,000 stored entries, limits dated comparisons to 72 hours, and requires matching version/model numbers. Missing dates require identical titles unless the canonical URL matches.
+
+**Follow topics** creates source-independent flows using up to 8 comma-separated keywords. Any keyword may match. Topics use portable saved views, so they are included in backup and WebDAV sync. They can also be opened or deleted under Saved views. The query syntax is `topic:Svelte,Go,SQLite`; normal library searches remain literal.
+
+### Translation
+
+**Translate article** shows an editable snapshot of the original text next to its translation. Configure a LibreTranslate-compatible `/translate` endpoint and any required API key. Text is sent only after **Send text & translate**. Keys stay in app memory; the endpoint and target language are remembered locally. HTTPS is required except for a self-hosted loopback HTTP endpoint. Input is limited to 100,000 UTF-8 bytes and translated in chunks; provider language support, access, and quotas vary. Translation is not configured automatically. [LibreTranslate API](https://docs.libretranslate.com/api/operations/translate/).
+
+### Browser companion
+
+The Chromium companion is in [`extensions/browser`](extensions/browser/README.md). Load it unpacked, enable **Browser connection** in Fluxus, and copy its pairing key into the extension. It can save the current page link or discover feeds before following one. The app must be open; the loopback connection is disabled after every restart. Pairing keys are excluded from backup/sync. No store publication is included. Extension host permission is limited to loopback; it uses no content scripts. [Chrome extension networking](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests).
+
+### Article versions
+
+**Track changes** saves extracted source text on demand and compares it with earlier snapshots. Fetching full text also records a version. The last 5 distinct versions per article are retained within a shared 50 MB device-local history limit. Added and removed words are marked; large differences use a bounded block comparison. Checks are manual and depend on successful full-text extraction. Local history is excluded from backup/sync; the current article content is included.
+
+### Daily selection
+
+**Daily selection** chooses a limited number of unread stories from selected followed topics, favoring source diversity. It checks the latest 100 matches per topic, excludes dated stories older than 7 days, and permits undated stories. Today's selection stays fixed after reading; **Regenerate** replaces it with currently unread matches. Selection history does not accumulate and stays on this device. The command palette exposes all of these tools.
