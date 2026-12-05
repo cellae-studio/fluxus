@@ -64,13 +64,13 @@ func (s *DatabaseService) backupSnapshot() (readerBackup, error) {
 		return result, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query("SELECT id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url FROM feeds ORDER BY id")
+	rows, err := tx.Query("SELECT id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url,watch_url,watch_selector,watch_interval FROM feeds ORDER BY id")
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var f backupFeed
-		if err = rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.CustomTitle, &f.LastNewArticle, &f.IconURL); err != nil {
+		if err = rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.CustomTitle, &f.LastNewArticle, &f.IconURL, &f.WatchURL, &f.WatchSelector, &f.WatchInterval); err != nil {
 			rows.Close()
 			return result, err
 		}
@@ -248,6 +248,7 @@ func parseBackup(content string) (readerBackup, error) {
 	if len(backup.Feeds) > 10000 || len(backup.Articles) > 200000 || len(backup.Views) > 1000 || len(backup.Rules) > 1000 {
 		return backup, errors.New("backup exceeds the maximum record count")
 	}
+	watchCount := 0
 	feeds := map[int64]bool{}
 	urls := map[string]bool{}
 	for _, f := range backup.Feeds {
@@ -263,6 +264,15 @@ func parseBackup(content string) (readerBackup, error) {
 		}
 		if f.IconURL != "" && mediaURL(&url.URL{}, f.IconURL) == "" {
 			return backup, errors.New("backup contains an invalid feed icon URL")
+		}
+		if f.WatchURL != "" {
+			watchCount++
+			if watchCount > 50 {
+				return backup, errors.New("backup exceeds 50 watched pages")
+			}
+		}
+		if !validWatchFeed(f.Feed) {
+			return backup, errors.New("backup contains an invalid watched page")
 		}
 		feeds[f.ID] = true
 		urls[f.URL] = true
@@ -478,7 +488,7 @@ func restoreBackupRecords(tx interface {
 		return err
 	}
 	for _, f := range b.Feeds {
-		_, err = tx.Exec("INSERT INTO feeds(id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", f.ID, f.URL, f.Title, f.Category, f.LastChecked, f.LastError, f.Paused, f.LastSuccess, f.ErrorCount, f.NextRetry, f.CustomTitle, f.LastNewArticle, f.IconURL)
+		_, err = tx.Exec("INSERT INTO feeds(id,url,title,category,last_checked,last_error,paused,last_success,error_count,next_retry,custom_title,last_new_article,icon_url,watch_url,watch_selector,watch_interval) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", f.ID, f.URL, f.Title, f.Category, f.LastChecked, f.LastError, f.Paused, f.LastSuccess, f.ErrorCount, f.NextRetry, f.CustomTitle, f.LastNewArticle, f.IconURL, f.WatchURL, f.WatchSelector, f.WatchInterval)
 		if err != nil {
 			return err
 		}

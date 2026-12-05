@@ -81,6 +81,10 @@ export function CreateCollection(name: string): $CancellablePromise<void> {
     return $Call.ByID(3872511309, name);
 }
 
+export function CreateSiteWatch(title: string, address: string, selector: string, interval: number): $CancellablePromise<$models.Feed> {
+    return $Call.ByID(3693425481, title, address, selector, interval);
+}
+
 export function DailyBrief(topicIDs: number[] | null, limit: number, regenerate: boolean): $CancellablePromise<$models.Article[] | null> {
     return $Call.ByID(1958239538, topicIDs, limit, regenerate);
 }
@@ -158,6 +162,10 @@ export function FetchArticlePage(id: number): $CancellablePromise<string> {
 
 export function FetchPublishedTranscript(id: number): $CancellablePromise<string> {
     return $Call.ByID(2404622089, id);
+}
+
+export function FetchWatchPage(source: string): $CancellablePromise<$models.WatchPage> {
+    return $Call.ByID(3676088485, source);
 }
 
 export function FindAuthors(query: string): $CancellablePromise<$models.LibraryAuthor[] | null> {
@@ -277,6 +285,10 @@ export function ListSavedViews(): $CancellablePromise<$models.SavedView[] | null
     return $Call.ByID(872309018);
 }
 
+export function ListSiteWatches(): $CancellablePromise<$models.SiteWatch[] | null> {
+    return $Call.ByID(2696198113);
+}
+
 export function ListTopics(): $CancellablePromise<$models.SavedView[] | null> {
     return $Call.ByID(2333886501);
 }
@@ -344,6 +356,10 @@ export function RSSHubURL(instance: string, route: string): $CancellablePromise<
 
 export function ReadPDF(key: string): $CancellablePromise<string> {
     return $Call.ByID(24712721, key);
+}
+
+export function RecordWatchFailure(source: string, message: string): $CancellablePromise<void> {
+    return $Call.ByID(2273717363, source, message);
 }
 
 export function RelatedArticles(id: number): $CancellablePromise<$models.Article[] | null> {
@@ -430,6 +446,10 @@ export function SaveTranscript(id: number, raw: string): $CancellablePromise<$mo
 
 export function SaveView(view: $models.SavedView): $CancellablePromise<void> {
     return $Call.ByID(2336943621, view);
+}
+
+export function SaveWatchSnapshot(source: string, text: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1337059095, source, text);
 }
 
 export function SetArticleCollection(articleID: number, collectionID: number, selected: boolean): $CancellablePromise<void> {

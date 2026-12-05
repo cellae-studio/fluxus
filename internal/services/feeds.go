@@ -14,6 +14,9 @@ import (
 )
 
 type Feed struct {
+	WatchURL       string `json:"watchUrl,omitempty"`
+	WatchSelector  string `json:"watchSelector,omitempty"`
+	WatchInterval  int    `json:"watchInterval,omitempty"`
 	IconURL        string `json:"iconUrl"`
 	LastNewArticle string `json:"lastNewArticle"`
 	Paused         bool   `json:"paused"`
@@ -145,7 +148,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	if s.db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error,paused,last_success,error_count,next_retry,last_new_article,icon_url FROM feeds ORDER BY title, id")
+	rows, err := s.db.Query("SELECT id, url, CASE WHEN custom_title='' THEN title ELSE custom_title END, category,last_checked,last_error,paused,last_success,error_count,next_retry,last_new_article,icon_url,watch_url,watch_selector,watch_interval FROM feeds ORDER BY title, id")
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +156,7 @@ func (s *DatabaseService) ListFeeds() ([]Feed, error) {
 	feeds := []Feed{}
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.LastNewArticle, &f.IconURL); err != nil {
+		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.Category, &f.LastChecked, &f.LastError, &f.Paused, &f.LastSuccess, &f.ErrorCount, &f.NextRetry, &f.LastNewArticle, &f.IconURL, &f.WatchURL, &f.WatchSelector, &f.WatchInterval); err != nil {
 			return nil, err
 		}
 		feeds = append(feeds, f)
@@ -179,7 +182,7 @@ func (s *DatabaseService) addFeed(address string, category *string) (feed Feed, 
 	if s.db == nil {
 		return Feed{}, errors.New("database is not initialized")
 	}
-	if address == savedPagesURL || address == documentsSourceURL || strings.HasPrefix(address, newsletterSourcePrefix) {
+	if address == savedPagesURL || address == documentsSourceURL || strings.HasPrefix(address, newsletterSourcePrefix) || strings.HasPrefix(address, siteWatchPrefix) {
 		feeds, err := s.ListFeeds()
 		if err != nil {
 			return Feed{}, err

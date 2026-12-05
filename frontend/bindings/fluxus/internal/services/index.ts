@@ -35,11 +35,13 @@ export type {
     ResearchLink,
     ResearchQuote,
     SavedView,
+    SiteWatch,
     SourceInsight,
     SourcePreview,
     SpeechState,
     SyncOptions,
     SyncResult,
     TimelineDay,
-    TranscriptCue
+    TranscriptCue,
+    WatchPage
 } from "./models.js";

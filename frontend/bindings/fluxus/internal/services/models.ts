@@ -85,6 +85,9 @@ export interface DiscoveredSource {
 }
 
 export interface Feed {
+    "watchUrl"?: string;
+    "watchSelector"?: string;
+    "watchInterval"?: number;
     "iconUrl": string;
     "lastNewArticle": string;
     "paused": boolean;
@@ -210,6 +213,12 @@ export interface SavedView {
     "deduplicate": boolean;
 }
 
+export interface SiteWatch {
+    "feed": Feed;
+    "checked": string;
+    "error": string;
+}
+
 export interface SourceInsight {
     "feedId": number;
     "title": string;
@@ -260,4 +269,10 @@ export interface TranscriptCue {
     "end": number;
     "text": string;
     "timed": boolean;
+}
+
+export interface WatchPage {
+    "source": string;
+    "selector": string;
+    "html": string;
 }
